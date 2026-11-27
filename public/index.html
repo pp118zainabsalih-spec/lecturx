@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.0 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.1 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -221,6 +221,12 @@ dialog::backdrop{background:rgba(20,30,25,.45)}
 details.ex{background:#F8F4EA;border-radius:var(--r);padding:var(--s2) var(--s3);font-size:var(--fs-sm)}
 details.ex summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-weight:500}
 details.pairs{margin:8px 0 4px}
+.subjchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.subjchips button{border:1px solid var(--line-strong);background:var(--surface);color:inherit;border-radius:var(--pill);padding:6px 12px;min-height:36px;font:inherit;font-size:var(--fs-sm);cursor:pointer}
+.subjchips button[aria-pressed="true"]{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.ferr{color:var(--red);font-size:var(--fs-sm);margin:0}
+.linkbtn{background:none;border:0;padding:0 4px;color:var(--primary-700);font:inherit;text-decoration:underline;cursor:pointer;min-height:32px}
+.subj .thumb{background:var(--primary);color:var(--on-primary)}
 details.pairs>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:700;font-size:var(--fs-sm)}
 .pairlist{margin:8px 0 0;padding-inline-start:22px;display:flex;flex-direction:column;gap:8px;font-size:var(--fs-sm)}
 .pairlist li{line-height:1.5}
@@ -507,7 +513,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.0</footer>
+  <footer class="ver" id="ver">ليكچر v2.1</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -516,7 +522,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.0' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.1' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -584,6 +590,7 @@ const ICONS = {
   user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>',
   upload: '<path d="M12 16V5M7.5 9.5L12 5l4.5 4.5"/><path d="M5 15v3a2 2 0 002 2h10a2 2 0 002-2v-3"/>',
   file: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
+  book: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M3.5 11h17"/>',
   flag: '<path d="M6 21V4M6 4h11l-2.5 4L17 12H6"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/>',
@@ -796,7 +803,7 @@ const APPEARS = {
 };
 function modeBlocked(mode, m, lec) {
   // Before the lab is opened the map decides; once structures are located, only drawn ones keep it.
-  if (mode === 'lab') return (lec && lec.structures) ? (lec.structures.length ? null : APPEARS.lab) : (m && m.mentionsStructures ? null : APPEARS.lab);
+  if (mode === 'lab') return (lec && lec.structures) ? (lec.structures.length ? null : APPEARS.lab) : ((m && m.mentionsStructures) || arr(lec && lec.structPages).length ? null : APPEARS.lab);
   if (!m) return ['patient', 'counsel'].includes(mode) ? APPEARS[mode] : null;
   if (mode === 'drugs' && !m.drugs.length) return APPEARS.drugs;
   if (mode === 'counter' && !m.dispensingRelevant && !m.drugs.length) return APPEARS.counter;
@@ -1164,6 +1171,7 @@ const SCHEMAS = {
   trList: obj({ items: list(obj({ i: T.i, ar: T.s })) }),
   ask: obj({ kind: T.s, answer: list(obj({ text: T.s, source: T.s, facts: sList, quote: T.s, page: T.i })), analogy: T.s }),
   structScan: obj({ structures: list(obj({ page: T.i, box: list(T.i), label: T.s })) }),
+  structFlags: obj({ pages: list(obj({ page: T.i, structure: T.b })) }),
   structRead: obj({ structures: list(obj({ id: T.s, smiles: T.s, name: T.s })) }),
   lab: obj({ structures: list(obj({ id: T.s, summary: T.s, groups: list(obj({ group: T.s, role: T.s, general: T.b, facts: sList, page: T.i })), facts: sList, page: T.i })), pairs: list(obj({ a: T.s, b: T.s, change: T.s, effect: T.s, facts: sList, page: T.i })) }),
   patient: obj({ title: T.s, patient: T.s, steps: list(obj({ situation: T.s, question: T.s, options: sList, answer: T.i, outcomes: sList, facts: sList, page: T.i })), summary: T.s, page: T.i, section: T.s }),
@@ -1204,7 +1212,7 @@ function normalizeMap(o, N) {
 // Pages are drawn on the student's phone and sent as small JPEG images, a few at a time, so a 60 MB file of
 // image slides (common for AI-made handouts) is read as easily as a 2 MB one. Text drawn inside pictures,
 // boxes and arrows is kept in reading order. Runs on the lighter model.
-async function renderPages(blob, pageNums, onEach) {
+async function renderPages(blob, pageNums, onEach, maxDim) {
   const lib = await loadPdfJs();
   const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
   const out = [];
@@ -1213,7 +1221,7 @@ async function renderPages(blob, pageNums, onEach) {
       if (n < 1 || n > doc.numPages) continue;
       const pg = await doc.getPage(n);
       const base = pg.getViewport({ scale: 1 });
-      const scale = Math.min(2.2, Math.max(0.6, 1400 / Math.max(base.width, base.height)));
+      const scale = Math.min(2.2, Math.max(0.4, (maxDim || 1400) / Math.max(base.width, base.height)));
       const vp = pg.getViewport({ scale });
       const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
@@ -1233,7 +1241,7 @@ async function aiReadImages(blob, pageNums, onPages, bg) {
   if (cur.length) batches.push(cur);
   const texts = new Map(); let done = 0;
   for (const b of batches) {
-    const prompt = `These ${b.length} images are pages of a pharmacy lecture, in order (image 1 to ${b.length}). For each image, transcribe all the text faithfully in reading order, including text inside boxes, tables, labels and figures. Where boxes are linked by arrows, write the link as "A → B". For a chemical structure or a picture without text, write a one-line description in square brackets. Do not summarize and do not add anything. JSON: {"pages":[{"page":int (the image number),"text":string}]}`;
+    const prompt = `These ${b.length} images are pages of a pharmacy lecture, in order (image 1 to ${b.length}). For each image, transcribe all the text faithfully in reading order, including text inside boxes, tables, labels and figures. Where boxes are linked by arrows, write the link as "A → B". For a drawn chemical structure write [STRUCTURE: its name as written, or unnamed]. For any other picture without text, write a one-line description in square brackets. Do not summarize and do not add anything. JSON: {"pages":[{"page":int (the image number),"text":string}]}`;
     const parts = b.map(im => ({ inline_data: { mime_type: 'image/jpeg', data: im.b64 } })).concat([{ text: prompt }]);
     let o = null;
     for (let k = 0; k < 2 && !o; k++) {
@@ -1540,21 +1548,28 @@ async function aiTranslate(mode, content, onPct) {
   const map = new Map(); let done = 0;
   const report = (n) => { if (onPct) { try { onPct(Math.max(3, Math.min(99, Math.round((done + n) / uniq.length * 100)))); } catch (e) { /* progress display only */ } } };
   report(0);
-  for (const b of batches) {
-    const items = b.map((en, i) => ({ i: i + 1, en }));
-    const prompt = `Translate the "en" text of each item into Modern Standard Arabic for a pharmacy student. Return {"items":[{"i","ar"}]} with one item for every input item, same "i". Keep drug names, units, chemical names, abbreviations and technical English terms in English (you may add the Arabic term in parentheses after an English term). Keep numbers, {placeholders} and [[expressions]] exactly as they are. Text that is only a drug name, unit or formula stays unchanged.\n\n${JSON.stringify({ items })}`;
+  const ask = (b, strictNote) => `Translate the "en" text of each item into Modern Standard Arabic for a pharmacy student. Return {"items":[{"i","ar"}]} with one item for every input item, same "i". Every sentence must become an Arabic sentence: Arabic is the language of the whole text. Only the technical words themselves stay in English inside the Arabic sentence (drug names, chemical names, units, abbreviations, technical terms). Example: "Levodopa crosses the blood-brain barrier and is converted to dopamine." becomes "يعبر Levodopa الحاجز الدموي الدماغي (blood-brain barrier) ثم يتحوّل إلى dopamine." Keep numbers, {placeholders} and [[expressions]] exactly as they are. Text that is only a drug name, unit or formula stays unchanged.${strictNote || ''}\n\n${JSON.stringify({ items: b.map((en, i) => ({ i: i + 1, en })) })}`;
+  const sys = 'You are a precise English-to-Arabic translator for pharmacy education. Return ONLY valid JSON.';
+  const run = async (b, tier, note) => {
     // One failed batch does not lose the others: it is tried once more, and if it still fails its lines stay in English.
     let o = null;
     for (let k = 0; k < 2 && !o; k++) {
-      try { o = await AIX.call({ parts: [{ text: prompt }], system: 'You are a precise English-to-Arabic translator for pharmacy education. Return ONLY valid JSON.', schema: SCHEMAS.trList, timeout: 120000, tier: 'lite', onProgress: (t) => report((t.match(/"ar"\s*:/g) || []).length) }); }
+      try { o = await AIX.call({ parts: [{ text: ask(b, note) }], system: sys, schema: SCHEMAS.trList, timeout: 120000, tier, onProgress: (t) => report((t.match(/"ar"\s*:/g) || []).length) }); }
       catch (e) { if (e && (e.daily || e.action)) throw e; o = null; }
     }
     for (const it of arr(o && o.items)) { const i = Number(it && it.i); const ar = str(it && it.ar); if (Number.isInteger(i) && i >= 1 && i <= b.length && ar) map.set(b[i - 1], ar); }
-    done += b.length; report(0);
-  }
+  };
+  for (const b of batches) { await run(b, 'lite'); done += b.length; report(0); }
+  // A line that came back still in English (only its terms glossed in Arabic) is sent once more, alone, to the stronger model.
+  const stillEn = uniq.filter(en => needsArabic(en) && !isArabicText(map.get(en)));
+  for (let i = 0; i < stillEn.length; i += 40) await run(stillEn.slice(i, i + 40), 'strong', '\nIMPORTANT: an earlier translation left these sentences in English and only added Arabic for a few terms. Write each one as a full Arabic sentence.');
   if (!map.size) throw new AppError('لم تكتمل الترجمة. أعد المحاولة.');
   return trApply(content, '', map);
 }
+// A sentence counts as translated when most of its letters are Arabic; drug names inside it stay English.
+const letterCount = (x, re) => (String(x || '').match(re) || []).length;
+const isArabicText = (x) => { const ar = letterCount(x, /[\u0600-\u06FF]/g), en = letterCount(x, /[A-Za-z]/g); return ar > 0 && ar >= en * 0.6; };
+const needsArabic = (en) => String(en).split(/\s+/).filter(w => /[a-z]{3,}/.test(w)).length >= 4;
 async function aiTranslateWhole(mode, content, onPct) {
   const size = Math.max(1, JSON.stringify(content).length);
   const extra = mode === 'mnemonics' ? ' Do NOT translate "letter", "mnemonic" or "key" values. For an acronym, keep its letters and English words, and add the Arabic meaning after each word. For each "stands" value keep the English word and add its Arabic meaning after it. Add to each mnemonic a field "meaningAr": an Arabic explanation of what the mnemonic stands for and how to use it.' : '';
@@ -2631,7 +2646,7 @@ function setNav(current) {
 }
 function frame(o) {
   const tb = $('#topbar'); tb.hidden = !!o.hideTop; tb.textContent = '';
-  if (o.back) tb.append(h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'رجوع', onclick() { go(o.back); } }, icon('back', 24)));
+  if (o.back) tb.append(h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'رجوع', onclick() { go(typeof o.back === 'function' ? o.back() : o.back); } }, icon('back', 24)));
   else tb.append(h('span', { style: 'display:inline-grid;place-items:center;width:44px;height:44px;flex:none' }, logo(30)));
   tb.append(h('h1', { dir: 'auto' }, o.title || 'ليكچر'));
   setNav(o.nav || null);
@@ -2728,7 +2743,7 @@ function lockedState(text) {
 function prepInBackground(lec, onChange) {
   if (!S.aiKey) return Promise.resolve();
   const tick = () => { if (onChange) { try { onChange(); } catch (e) { /* screen gone */ } } };
-  return ensureRead(lec).then(tick, () => null); // structures are located only when the student opens the lab
+  return ensureRead(lec).then(tick, () => null).then(() => ensureStructPages(lec)).then((ps) => { if (ps && ps.length) tick(); }, () => null);
 }
 function hydrateLecture(l) {
   l._segs = undefined;
@@ -2736,6 +2751,8 @@ function hydrateLecture(l) {
   try { l.map = l.mapJson ? JSON.parse(l.mapJson) : null; } catch (e) { l.map = null; }
   try { l.facts = l.factsJson ? JSON.parse(l.factsJson) : null; } catch (e) { l.facts = null; }
   try { l.structures = l.structuresJson ? JSON.parse(l.structuresJson) : null; } catch (e) { l.structures = null; }
+  l.thinPages = Array.isArray(l.thinPages) ? l.thinPages.filter(Number.isInteger) : [];
+  if (l.structPages != null && !Array.isArray(l.structPages)) l.structPages = null;
   if (!l.text && l.status === 'ready') { l.status = 'error'; l.errorMsg = 'حُدّث التطبيق. اضغط «جهّز المحاضرة» لتعمل بالطريقة الأسرع.'; }
   return l;
 }
@@ -2777,7 +2794,7 @@ async function route() {
   if (!S.profile) return;
   if (!S.profile.track) return screenProfile(true);
   if (r.name === 'admin' && !S.isAdmin) r.name = 'home';
-  const map = { exam: screenExam, recall: screenRecall, home: screenHome, upload: screenUpload, lecture: screenLecture, out: screenOutput, plan: screenPlan, weak: screenWeak, account: screenAccount, activate: () => screenActivate(false), profile: () => screenProfile(false), admin: screenAdmin, subscribe: screenSubscribe };
+  const map = { subject: (n) => screenSubject(n === '~' ? 'بلا مادة' : n), exam: screenExam, recall: screenRecall, home: screenHome, upload: screenUpload, lecture: screenLecture, out: screenOutput, plan: screenPlan, weak: screenWeak, account: screenAccount, activate: () => screenActivate(false), profile: () => screenProfile(false), admin: screenAdmin, subscribe: screenSubscribe };
   try { await (map[r.name] || screenHome)(...r.args); }
   catch (e) { const v = $('#view'); v.textContent = ''; v.append(errorState(e, route)); }
 }
@@ -2959,6 +2976,63 @@ function statusCard() {
   const first = (p.displayName || '').split(/\s+/)[0];
   return h('div', { class: 'card stack' }, h('div', { class: 'spread' }, h('h3', { style: 'margin:0' }, 'أهلًا ', first || ''), pill), h('p', { class: 'small muted', style: 'margin:0' }, text), cta);
 }
+/* ---------- subjects: every lecture belongs to a course; "my lectures" is a shelf of courses ---------- */
+const SUBJECT_HINTS = ['Pharmacology', 'Pharmaceutics', 'Industrial Pharmacy', 'Pharmaceutical Chemistry', 'Pharmacognosy', 'Clinical Pharmacy', 'Microbiology', 'Biochemistry', 'Physiology', 'Pharmaceutical Calculations'];
+const subjKey = (x) => normTxt(x);
+const cleanSubject = (x) => String(x || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+// "pharmacology" and "Pharmacology" are one course: a new spelling joins the one the student already uses.
+function canonSubject(x) { const v = cleanSubject(x); if (!v) return ''; const hit = (S.lectures || []).find(l => l.subject && subjKey(l.subject) === subjKey(v)); return hit ? hit.subject : v; }
+function mySubjects(ls) {
+  const m = new Map();
+  for (const l of ls || S.lectures || []) {
+    const name = cleanSubject(l.subject); const key = subjKey(name) || '~';
+    if (!m.has(key)) m.set(key, { name: name || 'بلا مادة', key, lectures: [] });
+    m.get(key).lectures.push(l);
+  }
+  const last = (g) => Math.max(0, ...g.lectures.map(l => l.createdAt || 0));
+  return [...m.values()].sort((a, b) => (a.key === '~') - (b.key === '~') || last(b) - last(a));
+}
+function subjectField(value, id) {
+  const input = h('input', { class: 'input', id: id || 'ls', dir: 'auto', value: value || '', placeholder: 'Pharmacology', autocomplete: 'off', maxlength: '60' });
+  const own = mySubjects().filter(g => g.key !== '~').map(g => g.name);
+  const chips = h('div', { class: 'subjchips' }, (own.length ? own : SUBJECT_HINTS).slice(0, 14).map(n => h('button', { type: 'button', dir: 'auto', 'aria-pressed': String(!!value && subjKey(n) === subjKey(value)), onclick() { input.value = n; mark(); } }, n)));
+  const mark = () => chips.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(!!input.value.trim() && subjKey(b.textContent) === subjKey(input.value))));
+  input.addEventListener('input', mark);
+  return { input, chips, hint: own.length ? 'اختر من موادك أو اكتب مادة جديدة.' : 'اكتب اسم المادة كما في جدولك، أو اختر واحدة.' };
+}
+const subjectHref = (name) => '#/subject/' + encodeURIComponent(name);
+function lectureCard(l) {
+  const chip = l.status === 'processing' ? h('span', { class: 'chip amber' }, 'لم يكتمل التحليل') : l.status === 'error' ? h('span', { class: 'chip red' }, 'تعذّر التحليل') : (isTrialLecture(l) && subState() !== 'active' ? h('span', { class: 'chip amber' }, 'محاضرة التجربة') : null);
+  return h('a', { class: 'card lect', href: '#/lecture/' + encodeURIComponent(l.id) },
+    h('div', { class: 'thumb', 'aria-hidden': 'true' }, icon('file', 26)),
+    h('div', { class: 'meta' }, t('h3', l.title || l.fileName), h('div', { class: 'row small muted' }, l.pageCount ? h('span', null, P_PAGES(l.pageCount)) : null, h('span', null, fmtDate(l.createdAt))), chip));
+}
+// Change a lecture's course (or rename a course for all its lectures): one small form, saved at once.
+function subjectSheet(current, onSave) {
+  const sf = subjectField(current, 'lsx'); const err = h('p', { class: 'ferr', role: 'alert' });
+  const box = h('div', { class: 'card stack', style: 'margin-top:12px' }, h('label', { for: 'lsx', class: 'small', style: 'font-weight:700' }, 'المادة'), h('p', { class: 'xs muted', style: 'margin:0' }, sf.hint), sf.input, sf.chips, err,
+    h('div', { class: 'row' }, h('button', { class: 'btn btn-primary btn-sm', type: 'button', async onclick() {
+      const v = canonSubject(sf.input.value); if (!v) { err.textContent = 'اكتب اسم المادة.'; sf.input.focus(); return; }
+      this.disabled = true; try { await onSave(v); } catch (e) { this.disabled = false; err.textContent = e instanceof AppError ? e.message : 'تعذّر الحفظ. أعد المحاولة.'; }
+    } }, 'احفظ'), h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick() { box.remove(); } }, 'إلغاء')));
+  return box;
+}
+async function setLectureSubject(l, name) {
+  needOnline(); saved(await Store.set('lectures', l.id, { subject: name }, { merge: true })); l.subject = name; patchLecture(l.id, { subject: name });
+}
+async function screenSubject(name) {
+  const v = frame({ title: name || 'المادة', back: 'home', nav: 'home' });
+  v.append(loadingState());
+  let ls; try { ls = await getLectures(); } catch (e) { v.textContent = ''; v.append(errorState(e, () => screenSubject(name))); return; }
+  v.textContent = '';
+  const g = mySubjects(ls).find(x => x.name === name || x.key === subjKey(name));
+  if (!g) { v.append(emptyState('file', 'لا توجد محاضرات في هذه المادة', null, h('a', { class: 'btn btn-soft', href: '#/home' }, 'محاضراتي'))); return; }
+  const tools = h('div');
+  v.append(h('div', { class: 'spread', style: 'margin-bottom:8px' }, h('p', { class: 'small muted', style: 'margin:0' }, plural(g.lectures.length, 'محاضرة واحدة', 'محاضرتان', 'محاضرات', 'محاضرة')),
+    g.key !== '~' ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick() { tools.textContent = ''; tools.append(subjectSheet(g.name, async (nv) => { for (const l of g.lectures) await setLectureSubject(l, nv); toast('غيّرنا اسم المادة.'); location.hash = subjectHref(nv); })); } }, 'غيّر اسم المادة') : null), tools);
+  if (canUpload()) v.append(h('button', { class: 'btn btn-soft btn-block', type: 'button', style: 'margin-bottom:12px', onclick() { S.presetSubject = g.key === '~' ? '' : g.name; go('upload'); } }, icon('upload', 20), 'ارفع محاضرة لهذه المادة'));
+  v.append(h('div', { class: 'stack lect-list' }, g.lectures.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map(lectureCard)));
+}
 async function screenHome() {
   const v = frame({ title: 'محاضراتي', nav: 'home' });
   v.append(statusCard());
@@ -2984,11 +3058,15 @@ async function screenHome() {
       if (!ls.length) galTop.append(h('div', { style: 'margin-top:20px' }, methodsGallery()));
       else galEnd.append(h('details', { class: 'allm galmore' }, h('summary', null, h('span', null, 'تعرّف على الطرق الـ' + N_MODES()), h('span', { class: 'chip' }, String(Object.keys(MODES).length))), methodsGallery(false)));
       if (!ls.length) { list.append(emptyState('file', 'لا توجد محاضرات بعد', 'ارفع ملف PDF لمحاضرتك، وستظهر هنا مع كل ما تنشئه منها.', canUpload() ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => go('upload') }, icon('upload', 20), 'ارفع محاضرتك الأولى') : null)); return; }
-      for (const l of ls) {
-        const chip = l.status === 'processing' ? h('span', { class: 'chip amber' }, 'لم يكتمل التحليل') : l.status === 'error' ? h('span', { class: 'chip red' }, 'تعذّر التحليل') : (isTrialLecture(l) && subState() !== 'active' ? h('span', { class: 'chip amber' }, 'محاضرة التجربة') : null);
-        list.append(h('a', { class: 'card lect', href: '#/lecture/' + encodeURIComponent(l.id) },
-          h('div', { class: 'thumb', 'aria-hidden': 'true' }, icon('file', 26)),
-          h('div', { class: 'meta' }, t('h3', l.title || l.fileName), h('div', { class: 'row small muted' }, l.subject ? t('span', l.subject) : null, l.pageCount ? h('span', null, P_PAGES(l.pageCount)) : null, h('span', null, fmtDate(l.createdAt))), chip)));
+      // The latest lecture stays one tap away; everything else is shelved by course.
+      if (!ls.length) return;
+      const latest = ls.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
+      list.append(h('p', { class: 'xs muted', style: 'margin:0' }, 'آخر محاضرة رفعتها'), lectureCard(latest), h('p', { class: 'xs muted', style: 'margin:8px 0 0' }, 'موادي'));
+      for (const g of mySubjects(ls)) {
+        const n = g.lectures.length;
+        list.append(h('a', { class: 'card lect subj', href: subjectHref(g.key === '~' ? '~' : g.name) },
+          h('div', { class: 'thumb', 'aria-hidden': 'true' }, icon('book', 26)),
+          h('div', { class: 'meta' }, h('h3', { dir: 'auto' }, g.name), h('div', { class: 'row small muted' }, h('span', null, plural(n, 'محاضرة واحدة', 'محاضرتان', 'محاضرات', 'محاضرة')), h('span', null, 'آخرها ' + fmtDate(Math.max(...g.lectures.map(l => l.createdAt || 0))))))));
       }
     } catch (e) { list.textContent = ''; list.append(errorState(e, () => load(true))); }
   };
@@ -3073,8 +3151,21 @@ async function screenUpload() {
   if (subState() === 'trial') v.append(h('div', { class: 'note' }, 'هذه محاضرة تجربتك المجانية: اختر محاضرة حقيقية من محاضراتك. تستطيع تجربة كل طريقة عليها مرة واحدة.'));
   const area = h('div', { class: 'stack', style: 'margin-top:12px' }); v.append(area);
   const fileIn = h('input', { type: 'file', accept: '.pdf,application/pdf', id: 'pdf', class: 'sr' });
+  // First step, and required: the course. "My lectures" is arranged by it.
+  let subjectVal = cleanSubject(S.presetSubject); S.presetSubject = '';
+  const askSubject = () => {
+    area.textContent = '';
+    const sf = subjectField(subjectVal); const err = h('p', { class: 'ferr', role: 'alert' });
+    const next = () => { const val = canonSubject(sf.input.value); if (!val) { err.textContent = 'اكتب اسم المادة أولًا. بها نرتّب محاضراتك في «محاضراتي».'; sf.input.focus(); return; } subjectVal = val; pick(); };
+    sf.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } });
+    area.append(h('div', { class: 'card stack' }, h('label', { for: 'ls', style: 'font-weight:700;font-size:var(--fs-lg)' }, 'لأي مادة هذه المحاضرة؟'),
+      h('p', { class: 'small muted', style: 'margin:0' }, 'نجمع محاضرات كل مادة معًا في «محاضراتي». ' + sf.hint), sf.input, sf.chips, err,
+      h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: next }, 'التالي')));
+  };
+  const subjLine = () => h('div', { class: 'spread small' }, h('span', null, 'المادة: ', h('b', { dir: 'auto' }, subjectVal)), h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick() { fileIn.value = ''; askSubject(); } }, 'غيّر'));
   const pick = () => {
     area.textContent = '';
+    area.append(subjLine());
     area.append(h('label', { class: 'dropzone', for: 'pdf' }, h('div', { class: 'state', style: 'padding:0' }, h('div', { class: 'ico' }, icon('upload', 30))), h('b', null, 'اختر ملف المحاضرة'),
       h('span', { class: 'small muted' }, 'PDF فقط، حتى ' + LIMITS.maxMB + ' ميغابايت و' + LIMITS.maxPages + ' صفحة.'), h('span', { class: 'btn btn-primary btn-sm' }, 'اختيار ملف')), fileIn);
   };
@@ -3085,7 +3176,6 @@ async function screenUpload() {
     try { pre = await inspectPdf(file); } catch (e) { area.textContent = ''; area.append(errorState(e, () => { fileIn.value = ''; pick(); })); return; }
     area.textContent = '';
     const title = h('input', { class: 'input', id: 'lt', dir: 'auto', value: file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim() });
-    const subject = h('input', { class: 'input', id: 'ls', dir: 'auto', placeholder: 'مثال: علم الأدوية' });
     const err = h('div', { role: 'alert' });
     area.append(h('div', { class: 'card stack' },
       h('div', { class: 'row' }, h('div', { class: 'thumb', style: 'width:44px;height:52px;border-radius:12px;background:var(--primary);color:var(--on-primary);display:grid;place-items:center' }, icon('file', 24)),
@@ -3093,13 +3183,14 @@ async function screenUpload() {
       pre.scanned ? h('div', { class: 'note' }, 'الملف مصوّر (صور لا نص)، لذلك نقرؤه مرة واحدة قبل أن يجهز، وقد يستغرق ذلك دقائق. إن كان عندك الملف الأصلي المصدَّر من البوربوينت فارفعه بدلًا منه ليجهز فورًا.') : null,
       !pre.textOk ? h('div', { class: 'note' }, 'تعذّر فحص صفحات الملف على جهازك، لذلك نقرؤه مرة واحدة قبل أن يجهز، وقد يستغرق ذلك دقائق.') : null,
       h('div', { class: 'field' }, h('label', { for: 'lt' }, 'عنوان المحاضرة'), title),
-      h('div', { class: 'field' }, h('label', { for: 'ls' }, 'المادة (اختياري)'), subject),
+      subjLine(),
       err,
-      h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => start(file, pre, title.value.trim(), subject.value.trim(), err) }, 'جهّز المحاضرة'),
+      h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => start(file, pre, title.value.trim(), subjectVal, err) }, 'جهّز المحاضرة'),
       h('button', { class: 'btn btn-ghost btn-block', type: 'button', onclick() { fileIn.value = ''; pick(); } }, 'اختر ملفًا آخر')));
   });
   async function start(file, pre, title, subject, err) {
     err.textContent = '';
+    if (!subject) { askSubject(); return; }
     try {
       needOnline();
       const ls = await getLectures();
@@ -3135,7 +3226,7 @@ async function screenUpload() {
       h('ol', { class: 'prog' }, labels.map((l, i) => h('li', { class: i < step ? 'ok' : i === step ? 'now' : '' }, h('span', { class: 'dot' }, i === step && step < 3 ? h('span', { class: 'spinner', style: 'width:22px;height:22px;border-width:2.5px' }) : h('i')), l))),
       step === 2 && slow ? h('p', { class: 'small muted' }, 'الملفات المصوّرة تُقرأ مرة واحدة فقط، وقد يستغرق ذلك دقائق. أبقِ الصفحة مفتوحة.') : null));
   }
-  pick();
+  if (subjectVal) pick(); else askSubject();
 }
 
 /* ============================== SCREEN 4: LECTURE PAGE ============================== */
@@ -3207,9 +3298,10 @@ function partLabel(o) {
   return o.part > 1 ? 'المجموعة ' + o.part : '';
 }
 async function screenLecture(id, segArg) {
-  const v = frame({ title: 'المحاضرة', back: segArg ? 'lecture/' + encodeURIComponent(id) : 'home', nav: 'home' });
-  v.append(loadingState());
   let lec, outs;
+  // Back from a lecture goes to its course shelf; from a part, to the lecture.
+  const v = frame({ title: 'المحاضرة', back: () => segArg ? 'lecture/' + encodeURIComponent(id) : lec && lec.subject ? subjectHref(lec.subject).slice(2) : 'home', nav: 'home' });
+  v.append(loadingState());
   try { lec = await getLecture(id); outs = lec.status === 'ready' ? await getOutputs(id) : []; }
   catch (e) { v.textContent = ''; v.append(errorState(e, () => screenLecture(id))); return; }
   v.textContent = ''; $('#topbar h1').textContent = lec.title || 'المحاضرة';
@@ -3221,9 +3313,12 @@ async function screenLecture(id, segArg) {
   } }));
   FileVault.get(lec.id).then(b => { if (b) { openLink.href = URL.createObjectURL(b); openLink.hidden = false; } else attach.hidden = false; });
   const ready = lec.status === 'ready';
+  const subjBox = h('div');
   v.append(h('div', { class: 'card stack' },
     h('div', { class: 'spread', style: 'align-items:flex-start' }, t('h2', lec.title || lec.fileName, null)),
-    h('div', { class: 'row small muted' }, lec.subject ? t('span', lec.subject) : null, lec.pageCount ? h('span', null, P_PAGES(lec.pageCount)) : null, h('span', null, fmtDate(lec.createdAt))),
+    h('div', { class: 'row small muted' }, lec.subject ? h('a', { href: subjectHref(lec.subject), dir: 'auto' }, lec.subject) : null, lec.pageCount ? h('span', null, P_PAGES(lec.pageCount)) : null, h('span', null, fmtDate(lec.createdAt)),
+      h('button', { class: 'linkbtn xs', type: 'button', onclick() { subjBox.textContent = ''; subjBox.append(subjectSheet(lec.subject, async (nv) => { await setLectureSubject(lec, nv); toast('نقلنا المحاضرة إلى ' + nv + '.'); screenLecture(id, segArg); })); } }, lec.subject ? 'غيّر المادة' : 'حدّد المادة')),
+    subjBox,
     h('div', { class: 'row' }, openLink, attach, ready ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => printLecture(lec, outs) }, icon('print', 18), 'احفظ في هاتفي') : null)));
   if (!ready) {
     const box = h('div', { class: 'card stack', style: 'margin-top:16px' });
@@ -3378,8 +3473,55 @@ async function generateOutput(lecture, mode, part, opts = {}, onProgress) {
     c.section = opts.sectionTitle; return c;
   }
   if (mode === 'counsel') return withRecheck(() => aiCounselScenario(lecture));
-  return withRecheck((extra) => AIX.call({ parts: [{ text: modePrompt(mode, lecture, opts) + extra }], system: systemFor(mode, lecture), schema: SCHEMAS[mode], onProgress })
-    .then(o => checkOutput(mode, normalizeOutput(mode, o, N, lecture), lecture)));
+  const L = bankFor(lecture, opts.scopePages) ? lecture : Object.assign({}, lecture, { facts: null });
+  return withRecheck((extra) => AIX.call({ parts: [{ text: modePrompt(mode, L, opts) + extra }], system: systemFor(mode, L), schema: SCHEMAS[mode], onProgress })
+    .then(o => { const r = normalizeOutput(mode, o, N, L); if (r && !NO_SNAP[mode]) snapPages(r, L, opts.scopePages); return checkOutput(mode, r, L); }));
+}
+// The fact bank grounds a request only when it really covers the pages asked for. Pages it missed (a picture-heavy
+// slide, a repeated slide) are grounded on the lecture's own sentences instead, so they are never impossible to write.
+function bankFor(lec, pages) {
+  if (!hasBank(lec)) return false;
+  const texts = lec.text || [];
+  const want = (arr(pages).length ? pages : texts.map((_, i) => i + 1)).filter(p => normTxt(texts[p - 1] || '').length >= 150);
+  if (!want.length) return true;
+  const has = new Set(lec.facts.map(f => f.page));
+  return want.filter(p => has.has(p)).length >= Math.ceil(want.length * 0.75);
+}
+/* Page labels are checked against the lecture itself: an item whose words clearly belong to another page of the scope
+   is moved to that page. This catches a model that numbers pages wrongly (all on one page, or outside the part). */
+const NO_SNAP = { lab: 1, calc: 1, teach: 1, counsel: 1 };
+const STOP = new Set('that this with from have which their they when what into also more most than then them these those such used uses other only each both about will would should could been being does your because after before between through while where there here over under very same some many much most first second third'.split(' '));
+const pageIdxCache = new WeakMap();
+function pageIndex(lec) {
+  const texts = lec.text || []; let ix = pageIdxCache.get(texts); if (ix) return ix;
+  const sets = texts.map(tx => new Set(normTxt(tx).split(' ').filter(w => w.length >= 4 && !STOP.has(w))));
+  const df = new Map(); sets.forEach(st => st.forEach(w => df.set(w, (df.get(w) || 0) + 1)));
+  ix = { sets, df, n: texts.length }; pageIdxCache.set(texts, ix); return ix;
+}
+function itemWords(x) {
+  const out = [];
+  const walk = (v, k) => { if (typeof v === 'string') { if (!['section', 'page', 'type', 'emoji', 'caseType'].includes(k)) out.push(v); } else if (Array.isArray(v)) v.forEach(y => walk(y, k)); else if (v && typeof v === 'object') for (const [kk, vv] of Object.entries(v)) if (kk !== 'children' && kk !== 'facts') walk(vv, kk); };
+  walk(x, '');
+  return [...new Set(normTxt(out.join(' ')).split(' ').filter(w => w.length >= 4 && !STOP.has(w)))];
+}
+function snapPages(content, lec, scopePages) {
+  const ix = pageIndex(lec); if (!ix.n) return content;
+  const scope = (arr(scopePages).length ? scopePages : Array.from({ length: ix.n }, (_, i) => i + 1)).filter(p => ix.sets[p - 1] && ix.sets[p - 1].size);
+  if (scope.length < 2 && !arr(scopePages).length) return content;
+  const inScope = new Set(scope);
+  const score = (words, p) => { const st = ix.sets[p - 1]; if (!st) return 0; let t = 0; for (const w of words) if (st.has(w)) t += Math.log(1 + ix.n / ix.df.get(w)); return t; };
+  const fix = (x) => {
+    const words = itemWords(x).filter(w => ix.df.has(w)); if (!words.length) return;
+    let best = 0, bestP = 0; for (const p of scope) { const sc = score(words, p); if (sc > best) { best = sc; bestP = p; } }
+    if (!bestP) return;
+    const cur = Number.isInteger(x.page) && x.page > 0 ? x.page : 0;
+    if (!cur || !inScope.has(cur)) { x.page = bestP; return; }
+    const now = score(words, cur);
+    if (best >= now * 1.6 && best - now >= 2) x.page = bestP;
+  };
+  const walk = (v) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') { if ('page' in v && typeof v.page === 'number') fix(v); for (const [k, vv] of Object.entries(v)) if (vv && typeof vv === 'object' && k !== 'facts') walk(vv); } };
+  walk(content);
+  return content;
 }
 const RECHECK_NOTE = '\n\nIMPORTANT: an earlier answer was rejected because its items could not be traced to the lecture. Use only what the lecture states, cite fact IDs exactly as given (or copy the evidence sentence word for word), and keep every field in the requested shape.';
 const UNFIT_MSG = 'لم نجد في هذه الصفحات ما يكفي لهذه الطريقة. جرّب طريقة أخرى، أو صفحات أخرى من محاضرتك.';
@@ -3500,6 +3642,7 @@ function rangesLabel(ps) {
 // Pages with real content that no result of this method has cited yet (title-only slides are ignored).
 function uncoveredPages(lec, outs, within) {
   const cov = new Set(); outs.forEach(o => pagesIn(o.content, cov));
+  arr(lec.thinPages).forEach(p => cov.add(p)); // pages tried and found too thin for cards (a picture, a title, a repeated slide)
   const texts = lec.text || []; const res = [];
   for (const p of (within || texts.map((_, i) => i + 1))) if (!cov.has(p) && normTxt(texts[p - 1] || '').length >= 150) res.push(p);
   return res;
@@ -3587,7 +3730,7 @@ async function screenOutput(lectureId, mode, partArg, segArg) {
     const title = 'نُعدّ «' + meta.ar + '»' + (opts.scopeLabel ? ' — ' + opts.scopeLabel : '') + '…';
     const expected = mode === 'matrix' ? EXPECT.matrix : opts.scopePages && opts.scopePages.length ? 3 : (EXPECT[mode] || 8);
     const job = Jobs.start(jkey, title, (sink) => createOutput(lec, mode, part, opts, sink));
-    job.expected = expected;
+    job.expected = expected; if (opts.leftover) job.leftover = opts.scopePages;
     return follow(job, () => generate(part, opts));
   };
   // Shows a job's progress on this screen, whether it started here or before the student left and came back.
@@ -3634,7 +3777,17 @@ async function screenOutput(lectureId, mode, partArg, segArg) {
       const y = window.scrollY; show(o); if (live.shown) window.scrollTo(0, y);
       return o;
     }
-    catch (e) { clearTimeout(live.timer); if (live.viewer) live.viewer.done(); if (!body.isConnected) return null; body.textContent = ''; body.append(errorState(e, retry)); return null; }
+    catch (e) {
+      clearTimeout(live.timer); if (live.viewer) live.viewer.done(); if (!body.isConnected) return null;
+      // The pages left over really have nothing to make cards from: they count as covered, and the student is not stuck.
+      if (e && e.unfit && arr(job.leftover).length) {
+        const thin = [...new Set(arr(lec.thinPages).concat(job.leftover))]; lec.thinPages = thin;
+        Store.set('lectures', lec.id, { thinPages: thin }, { merge: true }).then(saved).catch(() => null); patchLecture(lec.id, { thinPages: thin });
+        toast('الصفحات ' + rangesLabel(job.leftover) + ' لا تحمل ما يكفي لبطاقات جديدة (صورة أو عنوان أو تكرار لما قبلها)، فعددناها مغطّاة.');
+        const last = mine[mine.length - 1]; if (last) { show(last); return null; }
+      }
+      body.textContent = ''; body.append(errorState(e, retry)); return null;
+    }
   };
   const avoidFrom = () => mine.flatMap(o => { const c = o.content; return arr(c.cases || c.questions || c.sentences).map(x => (x.question || x.text || x.scenario || '').slice(0, 90)); });
 
@@ -3659,7 +3812,7 @@ async function screenOutput(lectureId, mode, partArg, segArg) {
       body.append(h('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'تغطي هذه المجموعة الصفحات: ' + (cited.length ? rangesLabel(cited) : '—') + '.',
         left.length ? ' صفحات فيها محتوى لم تُغطَّ بعد: ' + rangesLabel(left) + '.' : S0 ? ' غطّت مجموعاتك كل صفحات هذا الجزء التي فيها محتوى.' : ' غطّت مجموعاتك كل صفحات المحاضرة التي فيها محتوى.'));
       if (left.length) actions.append(can()
-        ? h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => generate(next, { scopePages: left.slice(0, 30), scopeLabel: 'الصفحات الباقية', avoid: parts.flatMap(o => arr(o.content.cards).map(c => (c.hook || c.question || '').slice(0, 90))) }) }, icon('plus', 18), 'أكمل الصفحات الباقية')
+        ? h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => generate(next, { scopePages: left.slice(0, 30), scopeLabel: 'الصفحات الباقية', leftover: true, avoid: parts.flatMap(o => arr(o.content.cards).map(c => (c.hook || c.question || '').slice(0, 90))) }) }, icon('plus', 18), 'أكمل الصفحات الباقية')
         : h('span', { class: 'small muted' }, 'إكمال الصفحات الباقية مع الاشتراك.'));
     }
     if (meta.kind === 'chat') actions.append(can() ? h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => generate(next, {}) }, icon('plus', 18), 'جلسة جديدة') : h('span', { class: 'small muted' }, 'جرّبت جلسة. جلسات أخرى مع الاشتراك.'));
@@ -4202,18 +4355,97 @@ function ensureStructures(lec, urgent) {
   return laneJob('struct:' + lec.id, (bg) => scanStructures(lec, bg), urgent)
     .then(upd => { if (!lec.structures) { Object.assign(lec, upd); hydrateLecture(lec); } return lec.structures; });
 }
+/* Professors paste structures as pictures as often as they draw them, and the lecture's text then says nothing about
+   them. So the pages that may hold one are found on the phone (a sizeable picture or a vector drawing), and only those
+   pages are looked at, on the lighter model, to confirm a drawn structure is there. */
+const CHEM_WORDS = ['functional group', 'substituent', 'benzene', 'phenyl', 'hydroxyl', 'carboxyl', 'amine', 'amide', 'ester', 'ether', 'ketone', 'aldehyde', 'alkyl', 'methyl', 'structure activity', 'sar', 'synthesis', 'derivative', 'moiety', 'isomer', 'chiral', 'heterocycl', 'pharmacophore', 'analog', 'lactam', 'sulfon', 'nitro', 'halogen', 'chemical structure', 'scaffold', 'ring'];
+function chemistryLecture(lec) {
+  const m = lec.map || {};
+  if (m.mentionsStructures) return true;
+  if (/chem|كيمياء|medicinal|organic|pharmacognosy|natural product|biochem|عقاقير/i.test([m.discipline, m.subject, lec.subject, lec.title].join(' '))) return true;
+  const all = ' ' + normTxt((lec.text || []).join(' ')) + ' ';
+  return CHEM_WORDS.filter(w => all.includes(' ' + w)).length >= 4;
+}
+async function figurePages(blob) {
+  const lib = await loadPdfJs(); const O = lib.OPS || {};
+  const imgOps = new Set([O.paintImageXObject, O.paintInlineImageXObject, O.paintImageXObjectRepeat, O.paintJpegXObject].filter(x => x != null));
+  const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+  const out = [];
+  try {
+    for (let n = 1; n <= doc.numPages; n++) {
+      const pg = await doc.getPage(n); const v = pg.view || [0, 0, 1, 1]; const area = Math.abs((v[2] - v[0]) * (v[3] - v[1])) || 1;
+      let ol; try { ol = await pg.getOperatorList(); } catch (e) { continue; }
+      // Only the area matters, so the drawing transform is followed by its determinant.
+      let det = 1, lines = 0, big = false; const st = [];
+      for (let i = 0; i < ol.fnArray.length && !big; i++) {
+        const f = ol.fnArray[i], a = ol.argsArray[i];
+        if (f === O.save) st.push(det);
+        else if (f === O.restore) det = st.length ? st.pop() : 1;
+        else if (f === O.transform && a) det *= (a[0] * a[3] - a[1] * a[2]);
+        else if (f === O.paintFormXObjectBegin) { st.push(det); const mx = a && a[0]; if (mx && mx.length === 6) det *= (mx[0] * mx[3] - mx[1] * mx[2]); }
+        else if (f === O.paintFormXObjectEnd) det = st.length ? st.pop() : 1;
+        else if (imgOps.has(f)) { if (Math.abs(det) >= area * 0.02) big = true; }
+        else if (f === O.constructPath && a && a[0]) { for (const op of a[0]) if (op === O.lineTo || op === O.curveTo) lines++; if (lines >= 24) big = true; }
+      }
+      if (big) out.push(n);
+      if (pg.cleanup) pg.cleanup();
+    }
+  } finally { if (doc.destroy) doc.destroy(); }
+  return out;
+}
+async function aiStructPages(blob, pages, bg) {
+  const imgs = await renderPages(blob, pages, null, 900);
+  const found = [];
+  for (let i = 0; i < imgs.length; i += 8) {
+    const b = imgs.slice(i, i + 8);
+    const prompt = `These ${b.length} images are pages of a lecture, in order (image 1 to ${b.length}). For each image, say whether it shows at least one DRAWN chemical structure: a skeletal or structural formula of a molecule (rings, bonds, atoms such as C, N, O, OH, COOH), including one inside a pasted picture or screenshot. These are NOT drawn structures: a formula written in one line (like C6H12O6), tables, graphs, anatomy or body pictures, photos of products, flow charts. JSON: {"pages":[{"page":int (the image number),"structure":boolean}]}`;
+    let o = null;
+    try { o = await AIX.call({ parts: b.map(im => ({ inline_data: { mime_type: 'image/jpeg', data: im.b64 } })).concat([{ text: prompt }]), system: 'You recognise chemical structure drawings on lecture pages. Return ONLY valid JSON.', schema: SCHEMAS.structFlags, timeout: 180000, tier: 'lite', bg }); }
+    catch (e) { if (e && (e.daily || e.action)) throw e; continue; }
+    for (const x of arr(o && o.pages)) { const k = Number(x && x.page); if (x && x.structure === true && Number.isInteger(k) && k >= 1 && k <= b.length) found.push(b[k - 1].page); }
+  }
+  return found;
+}
+// Pages with drawn structures, found once per lecture on the device that holds its file.
+function ensureStructPages(lec) {
+  if (Array.isArray(lec.structPages)) return Promise.resolve(lec.structPages);
+  if (lec.structures && lec.structures.length) return Promise.resolve(lec.structures.map(x => x.page));
+  return laneJob('spages:' + lec.id, async (bg) => {
+    const marked = (lec.text || []).map((tx, i) => /\[STRUCTURE\b/i.test(tx || '') ? i + 1 : 0).filter(Boolean);
+    const blob = await FileVault.get(lec.id);
+    if (!blob) return marked.length ? { structPages: marked } : null; // the file is on another device: checked there
+    let found = marked;
+    if (chemistryLecture(lec)) {
+      const cand = (await figurePages(blob)).filter(p => !marked.includes(p)).slice(0, 48);
+      if (cand.length) found = marked.concat(await aiStructPages(blob, cand, bg));
+    }
+    const upd = { structPages: [...new Set(found)].sort((a, b) => a - b) };
+    if (upd.structPages.length && lec.structures && !lec.structures.length) upd.structuresJson = ''; // an earlier search that missed pictured structures is done again
+    saved(await Store.set('lectures', lec.id, upd, { merge: true })); patchLecture(lec.id, upd);
+    return upd;
+  }).then(upd => { if (upd && !Array.isArray(lec.structPages)) { Object.assign(lec, upd); hydrateLecture(lec); } return lec.structPages || []; });
+}
+// Structures are located on page images, so a large file and a structure pasted as a picture both work.
 async function scanStructures(lec, bg) {
   const blob = await FileVault.get(lec.id);
   if (!blob) throw new AppError('ملف المحاضرة غير موجود على هذا الجهاز.');
-  const b64 = await blobToBase64(blob);
-  const prompt = `List every chemical structure DRAWN in this lecture (skeletal or structural formulas of molecules; not text formulas, not tables, not reaction arrows alone). For each: "page" (1-based page number in file order), "box" ([ymin, xmin, ymax, xmax] of the drawing on that page, integers 0-1000), "label" (the compound's name exactly as written next to the drawing or in the slide title; "" if none). JSON: {"structures":[{"page":int,"box":[int,int,int,int],"label":string}]}`;
-  const o = await AIX.call({ parts: [{ inline_data: { mime_type: 'application/pdf', data: b64 } }, { text: prompt }], system: 'You locate chemical structure drawings in lecture slides precisely. Return ONLY valid JSON.', schema: SCHEMAS.structScan, timeout: 200000, bg });
-  const N = lec.pageCount; const list = [];
-  for (const s of arr(o.structures)) {
-    const page = pageNum(s && s.page, N); const b = arr(s && s.box).map(Number);
-    if (!page || b.length !== 4 || b.some(x => !Number.isFinite(x)) || b[2] - b[0] < 30 || b[3] - b[1] < 30) continue;
-    list.push({ id: 'S' + (list.length + 1), page, box: b.map(x => Math.max(0, Math.min(1000, Math.round(x)))), label: str(s.label) });
-    if (list.length >= 24) break;
+  const N = lec.pageCount || (lec.text || []).length;
+  let pages = arr(lec.structPages);
+  if (!pages.length) { try { pages = await figurePages(blob); } catch (e) { pages = []; } }
+  if (!pages.length) pages = Array.from({ length: N }, (_, i) => i + 1);
+  const imgs = await renderPages(blob, pages.slice(0, 40));
+  const list = [];
+  for (let i = 0; i < imgs.length && list.length < 24; i += 6) {
+    const b = imgs.slice(i, i + 6);
+    const prompt = `These ${b.length} images are lecture pages: ${b.map((im, k) => 'image ' + (k + 1) + ' = page ' + im.page).join(', ')}. List every chemical structure DRAWN on them (skeletal or structural formulas of molecules, including structures inside pasted pictures or screenshots; not text formulas, not tables, not reaction arrows alone). For each: "page" (the page number given above for its image), "box" ([ymin, xmin, ymax, xmax] of the drawing on that image, integers 0-1000), "label" (the compound's name exactly as written next to the drawing or in the slide title; "" if none). JSON: {"structures":[{"page":int,"box":[int,int,int,int],"label":string}]}`;
+    const o = await AIX.call({ parts: b.map(im => ({ inline_data: { mime_type: 'image/jpeg', data: im.b64 } })).concat([{ text: prompt }]), system: 'You locate chemical structure drawings in lecture slides precisely. Return ONLY valid JSON.', schema: SCHEMAS.structScan, timeout: 200000, bg });
+    const okPages = new Set(b.map(im => im.page));
+    for (const st of arr(o.structures)) {
+      const page = pageNum(st && st.page, N); const bx = arr(st && st.box).map(Number);
+      if (!page || !okPages.has(page) || bx.length !== 4 || bx.some(x => !Number.isFinite(x)) || bx[2] - bx[0] < 30 || bx[3] - bx[1] < 30) continue;
+      list.push({ id: 'S' + (list.length + 1), page, box: bx.map(x => Math.max(0, Math.min(1000, Math.round(x)))), label: str(st.label) });
+      if (list.length >= 24) break;
+    }
   }
   const upd = { structuresJson: JSON.stringify(list) };
   saved(await Store.set('lectures', lec.id, upd, { merge: true })); patchLecture(lec.id, upd);
