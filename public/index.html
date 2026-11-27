@@ -3474,7 +3474,7 @@ async function generateOutput(lecture, mode, part, opts = {}, onProgress) {
   }
   if (mode === 'counsel') return withRecheck(() => aiCounselScenario(lecture));
   const L = bankFor(lecture, opts.scopePages) ? lecture : Object.assign({}, lecture, { facts: null });
-  return withRecheck((extra) => AIX.call({ parts: [{ text: modePrompt(mode, L, opts) + extra }], system: systemFor(mode, L), schema: SCHEMAS[mode], onProgress })
+  return withRecheck((extra) => AIX.call({ parts: [{ text: modePrompt(mode, L, opts) + extra }], system: systemFor(mode, L), schema: SCHEMAS[mode], onProgress, tier: opts.tier || 'strong', meta: opts.meta || null })
     .then(o => { const r = normalizeOutput(mode, o, N, L); if (r && !NO_SNAP[mode]) snapPages(r, L, opts.scopePages); return checkOutput(mode, r, L); }));
 }
 // The fact bank grounds a request only when it really covers the pages asked for. Pages it missed (a picture-heavy
@@ -4181,13 +4181,59 @@ async function copyText(s) { try { await navigator.clipboard.writeText(s); toast
 async function screenAdmin() {
   if (!S.isAdmin) return go('account');
   const v = frame({ title: 'لوحة المالكة', back: 'account', nav: 'account' });
-  const tabsDef = [['activate', 'تفعيل طالب'], ['codes', 'الأكواد'], ['subs', 'المشتركون'], ['price', 'الأسعار']];
+  const tabsDef = [['activate', 'تفعيل طالب'], ['codes', 'الأكواد'], ['subs', 'المشتركون'], ['price', 'الأسعار'], ['compare', 'قارن النموذجين']];
   let cur = 'activate';
   const tabs = h('div', { class: 'tabs scroll', role: 'group', 'aria-label': 'أقسام اللوحة' });
   const pane = h('div', { style: 'margin-top:16px' });
   v.append(tabs, pane);
   const drawTabs = () => { tabs.textContent = ''; tabsDef.forEach(([k, l]) => tabs.append(h('button', { type: 'button', 'aria-pressed': String(cur === k), onclick() { cur = k; drawTabs(); P[k](); } }, l))); };
   const P = {
+    // The owner checks the lighter model: one method, on the same pages of one of HER lectures, written by each model.
+    // Nothing is saved. Each comparison uses two to four requests of her own key.
+    async compare() {
+      pane.textContent = ''; pane.append(loadingState());
+      let ls; try { ls = (await getLectures()).filter(l => l.status === 'ready'); } catch (e) { pane.textContent = ''; pane.append(errorState(e, () => P.compare())); return; }
+      pane.textContent = '';
+      if (!ls.length) { pane.append(emptyState('file', 'ارفعي محاضرة أولًا', 'المقارنة تعمل على محاضراتك أنتِ.')); return; }
+      const CM = ['reels', 'simplify', 'review', 'ladder', 'drugs', 'counter', 'mnemonics'];
+      const lsel = h('select', { class: 'input', id: 'cmpl' }, ls.map(l => h('option', { value: l.id }, (l.subject ? l.subject + ' • ' : '') + (l.title || l.fileName))));
+      const msel = h('select', { class: 'input', id: 'cmpm' }, CM.map(m => h('option', { value: m }, MODES[m].ar)));
+      const ssel = h('select', { class: 'input', id: 'cmps' });
+      const fillSegs = () => { const l = ls.find(x => x.id === lsel.value); const sg = l ? lectureSegs(l) : null; ssel.textContent = ''; ssel.append(h('option', { value: '0' }, 'المحاضرة كلها')); (sg || []).forEach(x => ssel.append(h('option', { value: String(x.n) }, segName(x)))); ssel.disabled = !sg; };
+      lsel.addEventListener('change', fillSegs); fillSegs();
+      const out = h('div', { class: 'stack', style: 'margin-top:12px' });
+      const btn = h('button', { class: 'btn btn-primary btn-block', type: 'button', async onclick() {
+        const l = ls.find(x => x.id === lsel.value); const mode = msel.value; const sg = (lectureSegs(l) || []).find(x => String(x.n) === ssel.value);
+        const base = sg ? { seg: sg.n, segPages: sg.pages, scopePages: sg.pages, scopeLabel: segName(sg) } : {};
+        btn.disabled = true; out.textContent = '';
+        const runOne = async (tier, label) => {
+          const box = h('section', { class: 'card stack' }, h('h3', { style: 'margin:0' }, label), loadingState('يكتب…')); out.append(box);
+          const meta = {}; const t0 = Date.now();
+          try {
+            if (!hasBank(l)) await ensureFacts(l, true).catch(() => null);
+            const c = await generateOutput(l, mode, 0, Object.assign({}, base, { tier, meta }));
+            const secs = Math.round((Date.now() - t0) / 1000);
+            if (tier !== 'lite' && meta.model === AI.lite) { box.lastChild.replaceWith(h('p', { class: 'small' }, 'النموذج الأقوى غير متاح الآن في مفتاحك (انتهى حده اليومي أو مشغول)، فأجاب الأخف. أعيدي المقارنة غدًا صباحًا.')); return null; }
+            const texts = l.text || []; const want = (sg ? sg.pages : texts.map((_, i) => i + 1)).filter(p => normTxt(texts[p - 1] || '').length >= 150);
+            const cited = pagesIn(c); const cov = want.filter(p => cited.has(p)).length;
+            const items = []; (function walk(x) { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { if ('page' in x) items.push(x); Object.values(x).forEach(y => { if (y && typeof y === 'object') walk(y); }); } })(c);
+            const grounded = items.filter(x => x.verified === true || arr(x.facts).length).length;
+            const words = JSON.stringify(c).split(/\s+/).length;
+            box.lastChild.replaceWith(h('div', { class: 'stack' },
+              h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'chip', dir: 'ltr' }, (meta.model || '').replace('gemini-', '')), h('span', { class: 'chip' }, secs + ' ث'), h('span', { class: 'chip' }, items.length + ' عنصرًا'),
+                h('span', { class: 'chip' }, 'غطّى ' + cov + ' من ' + want.length + ' صفحة'), h('span', { class: 'chip' }, 'موثّق ' + (items.length ? Math.round(grounded / items.length * 100) : 0) + '%'), h('span', { class: 'chip' }, '≈ ' + words + ' كلمة')),
+              renderOutput(mode, c, { lang: 'en', reveal: true, onResult: () => { /* view only */ }, onRecall: () => { /* view only */ } })));
+            return c;
+          } catch (e) { box.lastChild.replaceWith(errorState(e)); return null; }
+        };
+        await runOne('strong', 'النموذج الأقوى');
+        await runOne('lite', 'النموذج الأخف');
+        btn.disabled = false;
+      } }, icon('spark', 20), 'قارني');
+      pane.append(h('div', { class: 'card stack' },
+        h('p', { class: 'small', style: 'margin:0' }, 'تكتب الطريقة نفسها على الصفحات نفسها مرتين: بالنموذج الأقوى ثم بالأخف، لتقارني بينهما. لا يُحفظ شيء، وتستعمل من مفتاحك طلبين إلى أربعة.'),
+        h('label', { for: 'cmpl', class: 'small' }, 'المحاضرة'), lsel, h('label', { for: 'cmps', class: 'small' }, 'الجزء'), ssel, h('label', { for: 'cmpm', class: 'small' }, 'الطريقة'), msel, btn), out);
+    },
     activate() {
       pane.textContent = '';
       const email = h('input', { class: 'input ltr', id: 'ae', type: 'email', dir: 'ltr', autocomplete: 'off', autocapitalize: 'off', placeholder: 'student@gmail.com' });
