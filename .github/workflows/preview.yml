@@ -1,0 +1,44 @@
+# Publishes the next version to an unlisted preview link (a Firebase Hosting preview channel) on every push to the
+# "preview" branch, so the owner can try it before students get it. The live site, lecturx.com, is not touched.
+# Same keyless sign-in to Google as Deploy. The preview link stays the same for this channel and expires after 30 days
+# without a new push. Its domain is added once, by hand, to the authorized domains of Firebase Authentication, so the
+# deploy account needs no rights over sign-in settings.
+name: Preview
+
+on:
+  push:
+    branches: [preview]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: google-github-actions/auth@v3
+        with:
+          project_id: lecture-61f01
+          workload_identity_provider: projects/376974383870/locations/global/workloadIdentityPools/github/providers/github-oidc
+          service_account: github-deployer@lecture-61f01.iam.gserviceaccount.com
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Deploy to the preview channel
+        run: npx --yes firebase-tools@15.35.0 hosting:channel:deploy preview --expires 30d --no-authorized-domains --project lecture-61f01 --non-interactive --json > deploy.json
+
+      - name: Show the preview link
+        run: |
+          cat deploy.json
+          echo "Preview: $(jq -r '[.result[]?.url] | first // empty' deploy.json)" >> "$GITHUB_STEP_SUMMARY"

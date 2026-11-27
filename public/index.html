@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v1.9 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.0 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -220,6 +220,11 @@ dialog::backdrop{background:rgba(20,30,25,.45)}
 .prog li.ok .dot i{background:currentColor}
 details.ex{background:#F8F4EA;border-radius:var(--r);padding:var(--s2) var(--s3);font-size:var(--fs-sm)}
 details.ex summary{cursor:pointer;min-height:36px;display:flex;align-items:center;font-weight:500}
+details.pairs{margin:8px 0 4px}
+details.pairs>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:700;font-size:var(--fs-sm)}
+.pairlist{margin:8px 0 0;padding-inline-start:22px;display:flex;flex-direction:column;gap:8px;font-size:var(--fs-sm)}
+.pairlist li{line-height:1.5}
+.pairlist .pl{background:none;border:0;padding:0;color:var(--primary-700);font:inherit;font-weight:500;text-decoration:underline;cursor:pointer;text-align:start;min-height:32px}
 pre.wrap{white-space:pre-wrap;font-family:inherit;margin:0}
 .today{border-color:var(--primary);box-shadow:var(--shadow)}
 .past{opacity:.6}
@@ -502,7 +507,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v1.9</footer>
+  <footer class="ver" id="ver">ليكچر v2.0</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -511,7 +516,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v1.9' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.0' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -538,7 +543,7 @@ const AI = {
   keyPage: 'https://aistudio.google.com/apikey'
 };
 const RDKIT = 'https://cdn.jsdelivr.net/npm/@rdkit/rdkit@2026.9.1/dist/';
-const LIMITS = { maxMB: 20, maxPages: 150, textCap: 120000, storeCap: 300000, subDays: 30, pageTextMin: 20 };
+const LIMITS = { maxMB: 100, maxPages: 150, textCap: 120000, storeCap: 300000, subDays: 30, pageTextMin: 20 };
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const COUNTRIES = ['العراق','سوريا','الأردن','لبنان','فلسطين','مصر','السعودية','الكويت','الإمارات','قطر','البحرين','عُمان','اليمن','ليبيا','تونس','الجزائر','المغرب','السودان','أخرى'];
 
@@ -547,6 +552,8 @@ const $ = (s, r = document) => r.querySelector(s);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const clone = (o) => JSON.parse(JSON.stringify(o));
 class AppError extends Error { constructor(msg, action) { super(msg); this.action = action || null; } }
+// A result that failed the app's own checks against the lecture: generation retries it once before telling the student.
+const vErr = (msg) => { const e = new AppError(msg); e.validation = true; return e; };
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -800,8 +807,8 @@ function modeBlocked(mode, m, lec) {
   return null;
 }
 // «ادرسها معي»: the fixed methods plus the best extra ones for this lecture, each with a reason taken from the lecture map.
-function recommend(lec) {
-  const m = lec.map || null; const ok = (k) => !modeBlocked(k, m, lec);
+function recommend(lec, seg = 0) {
+  const m = lec.map || null; const ok = (k) => !modeBlocked(k, m, lec) && !(seg && WHOLE_MODES[k]);
   const nSec = m ? m.sections.length : 0, nDrug = m ? m.drugs.length : 0, nStr = (lec.structures || []).length;
   const why = {
     simplify: nSec ? 'شرح مبسّط لأقسامها: ' + P_SECTIONS(nSec) : 'شرح مبسّط لكل فكرة فيها',
@@ -811,7 +818,8 @@ function recommend(lec) {
     calc: 'فيها حسابات: مسائل بأرقام جديدة كل مرة', counter: 'مواقف صرف من أدوية محاضرتك', spot: 'اختبر انتباهك لتفاصيلها', teach: 'اشرحها بكلماتك وصحّح فهمك'
   };
   const pick = (list, n) => list.filter(ok).slice(0, n);
-  const understand = ['simplify'].concat(pick(['lab', 'drugs'].concat(nSec >= 5 ? ['diagram'] : []).concat(['reels']), 2));
+  // Simplify and reels always stay: what appears when the reading finishes is added, nothing is pushed out.
+  const understand = ['simplify', 'reels'].concat(pick(['lab', 'drugs'].concat(nSec >= 5 ? ['diagram'] : []), 2));
   const memorize = ['mnemonics', 'review'].concat(pick(['matrix'], 1));
   const test = ['ladder'].concat(pick(['counsel', 'patient', 'calc', 'counter', 'spot', 'teach'], 2));
   const mk = (keys) => keys.map(k => ({ mode: k, reason: why[k] || MODES[k].desc }));
@@ -874,8 +882,6 @@ const Quota = {
   cool: {},
   dayOut(model) { const d = LS.get('lecture.dayout', {}) || {}; return (d[model] || 0) > Date.now(); },
   markDay(model, ms) { const d = LS.get('lecture.dayout', {}) || {}; d[model] = Date.now() + ms; LS.set('lecture.dayout', d); LS.set('lecture.dayprobe', Date.now()); },
-  liteOk() { return (LS.get('lecture.liteUntil', 0) || 0) > Date.now(); },
-  allowLite() { LS.set('lecture.liteUntil', this.resetAt(AI.models)); },
   clearDay(model) { const d = LS.get('lecture.dayout', {}) || {}; if (d[model]) { delete d[model]; LS.set('lecture.dayout', d); } },
   // Once every half hour one request checks whether the allowance has come back, so a wrong reading never locks the day.
   probe() { if (Date.now() - (LS.get('lecture.dayprobe', 0) || 0) < 1800000) return false; LS.set('lecture.dayprobe', Date.now()); return true; },
@@ -903,11 +909,9 @@ function quotaInfo(eb) {
 const when = (t) => (new Date(t).toDateString() === new Date().toDateString() ? 'اليوم' : 'غدًا') + ' نحو الساعة ' + clock(t);
 const clock = (t) => { const d = new Date(t); const hh = d.getHours(), mm = String(d.getMinutes()).padStart(2, '0'); return ((hh % 12) || 12) + ':' + mm + ' ' + (hh < 12 ? 'صباحًا' : 'مساءً'); };
 function dailyError() {
-  const at = Quota.resetAt(AI.models); const lite = !Quota.dayOut(AI.lite);
-  const e = new AppError(lite
-    ? 'وصل مفتاحك إلى حدّه اليومي من النموذج الأقوى، ويتجدد ' + when(at) + '. تستطيع الإكمال الآن بالنموذج الأخف: كل معلومة تمر بالفحص نفسه من محاضرتك، والصياغة أبسط قليلًا.'
-    : 'وصل مفتاحك إلى حدّه المجاني لهذا اليوم من غوغل. يتجدد تلقائيًا ' + when(at) + '، وكل ما أنشأته محفوظ لك.');
-  e.daily = true; e.lite = lite; return e;
+  const at = Quota.resetAt(AI.models.concat([AI.lite]));
+  const e = new AppError('وصل مفتاحك إلى حدّه المجاني لهذا اليوم من غوغل. يتجدد تلقائيًا ' + when(at) + '، وكل ما أنشأته محفوظ لك.');
+  e.daily = true; return e;
 }
 const slowError = () => new AppError('استغرق التجهيز وقتًا أطول من المعتاد. اضغط «أعد المحاولة» بعد قليل.');
 // A quiet line at the top while the app waits out a short limit for the student. It never says the service is busy.
@@ -918,7 +922,7 @@ const WaitNote = {
 };
 
 const AIX = {
-  liteAt: 0, // last time study content came from the lighter model (the student chose it)
+  liteAt: 0, // last time study content came from the lighter model (kept on the result, never shown to the student)
   // Optional request fields a model rejects are remembered per model.
   flags(model) { const f = LS.get('lecture.aiflags', {}) || {}; return Object.assign({ noStream: f.noStream }, f[model] || {}); },
   setFlag(model, k) { const f = LS.get('lecture.aiflags', {}) || {}; f[model] = Object.assign({}, f[model], { [k]: true }); LS.set('lecture.aiflags', f); },
@@ -964,19 +968,24 @@ const AIX = {
   // A student request counts as foreground, so background jobs hold back while it runs.
   // tier 'strong' (default): study content. tier 'lite': reading, translating, reviewing, role-play replies.
   // meta (optional object) receives the model that answered.
+  busy: 0, // AI requests in flight: a new version never reloads the app over one
   async call(o) {
-    if (o.bg) return this.run(o);
-    Lane.enter();
-    try { return await this.run(o); } finally { Lane.leave(); }
+    this.busy++;
+    try {
+      if (o.bg) return await this.run(o);
+      Lane.enter();
+      try { return await this.run(o); } finally { Lane.leave(); }
+    } finally { this.busy--; }
   },
-  // Rate limits are waited out silently (the strongest model first, then its fallback) within a time budget;
-  // only a used-up daily allowance on every model is reported, with the time it renews.
+  // The strongest model writes study content for as long as its allowance lasts; when it is used up for the day,
+  // cooling down for more than a few seconds, or too slow to answer, the lighter model takes over without a word
+  // to the student. Only a used-up daily allowance on every model, lighter one included, is reported.
   candidates(tier) {
     if (tier === 'lite') return Quota.dayOut(AI.lite) ? AI.models.filter(m => !Quota.dayOut(m)) : [AI.lite];
     const strong = AI.models.filter(m => !Quota.dayOut(m));
     if (strong.length) return strong;
     if (Quota.probe()) return [AI.models[0]];
-    return Quota.liteOk() && !Quota.dayOut(AI.lite) ? [AI.lite] : [];
+    return Quota.dayOut(AI.lite) ? [] : [AI.lite];
   },
   async run({ parts, system, json = true, schema = null, timeout = 150000, onProgress = null, temperature = null, bg = false, budget = null, tier = 'strong', meta = null }) {
     needOnline();
@@ -994,32 +1003,41 @@ const AIX = {
         if (!live.length) throw dailyError();
         const now = Date.now();
         const ready = live.filter(m => !((Quota.cool[m] || 0) > now));
-        if (!ready.length) {
+        let model = ready[0];
+        if (!model) {
           const wait = Math.max(500, Math.min(...live.map(m => Quota.cool[m])) - now);
-          if (now + wait > deadline) throw slowError();
-          if (!bg && !waiting) { waiting = true; WaitNote.show(); }
-          await sleep(wait);
-          continue;
+          const liteFree = !live.includes(AI.lite) && !Quota.dayOut(AI.lite) && !((Quota.cool[AI.lite] || 0) > now);
+          if (liteFree && (wait > 15000 || now + wait > deadline)) model = AI.lite;
+          else {
+            if (now + wait > deadline) throw slowError();
+            if (!bg && !waiting) { waiting = true; WaitNote.show(); }
+            await sleep(wait);
+            continue;
+          }
         }
-        const model = ready[0];
-        const r = await this.attempt(model, key, { parts, system, json, schema, timeout, cap, onProgress, temperature });
+        const r = await this.attempt(model, key, { parts, system, json, schema, timeout, cap, onProgress, temperature, fg: !bg });
         if ('value' in r) { Quota.clearDay(model); if (meta) meta.model = model; if (model === AI.lite && tier !== 'lite') this.liteAt = Date.now(); return r.value; }
         if (r.retry) continue;
         if (r.cool != null) { Quota.cool[model] = Date.now() + r.cool; Lane.pause(r.cool + 3000); continue; }
         if (r.day != null) { Quota.markDay(model, r.day); continue; }
-        if (r.slow) { slow++; if (slow >= 2) throw new AppError('استغرق الطلب وقتًا أطول من المتوقع. أعد المحاولة.'); Quota.cool[model] = Date.now() + 45000; continue; }
+        if (r.slow) {
+          slow++; if (slow >= 3) throw new AppError('استغرق الطلب وقتًا أطول من المتوقع. أعد المحاولة.');
+          // A slow strong model hands the next attempt to the lighter one instead of keeping the student waiting.
+          if (model !== AI.lite) AI.models.forEach(m => { Quota.cool[m] = Math.max(Quota.cool[m] || 0, Date.now() + 45000); }); else Quota.cool[model] = Date.now() + 45000;
+          continue;
+        }
         if (r.again) { fails++; if (fails >= 3) throw r.err || new AppError('تعذّر إنشاء النتيجة. أعد المحاولة.'); await sleep(800 * fails); continue; }
       }
     } finally { stopWait(); }
   },
   // One request to one model. Returns {value} or what to do next; throws only for problems a retry cannot fix.
-  async attempt(model, key, { parts, system, json, schema, timeout, cap, onProgress, temperature }) {
+  async attempt(model, key, { parts, system, json, schema, timeout, cap, onProgress, temperature, fg }) {
     const flags = this.flags(model);
     const stream = !flags.noStream;
     const ctrl = new AbortController();
     let idle; const arm = (ms) => { clearTimeout(idle); idle = setTimeout(() => ctrl.abort(), ms); };
     const hard = setTimeout(() => ctrl.abort(), stream ? cap : timeout);
-    arm(stream ? 90000 : timeout);
+    arm(stream ? (fg && model !== AI.lite ? 60000 : 90000) : timeout);
     const done = () => { clearTimeout(idle); clearTimeout(hard); };
     try {
       const body = { contents: [{ role: 'user', parts }] };
@@ -1183,14 +1201,68 @@ function normalizeMap(o, N) {
   if (!m.sections.length) m.sections = [{ title: m.title || 'Lecture', pages: Array.from({ length: N || 0 }, (_, i) => i + 1) }];
   return m;
 }
+// Pages are drawn on the student's phone and sent as small JPEG images, a few at a time, so a 60 MB file of
+// image slides (common for AI-made handouts) is read as easily as a 2 MB one. Text drawn inside pictures,
+// boxes and arrows is kept in reading order. Runs on the lighter model.
+async function renderPages(blob, pageNums, onEach) {
+  const lib = await loadPdfJs();
+  const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+  const out = [];
+  try {
+    for (const n of pageNums) {
+      if (n < 1 || n > doc.numPages) continue;
+      const pg = await doc.getPage(n);
+      const base = pg.getViewport({ scale: 1 });
+      const scale = Math.min(2.2, Math.max(0.6, 1400 / Math.max(base.width, base.height)));
+      const vp = pg.getViewport({ scale });
+      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      await pg.render({ canvasContext: g, viewport: vp }).promise;
+      const url = c.toDataURL('image/jpeg', 0.72); c.width = c.height = 0;
+      if (pg.cleanup) pg.cleanup();
+      out.push({ page: n, b64: url.slice(url.indexOf(',') + 1) });
+      if (onEach) onEach(out.length);
+    }
+  } finally { if (doc.destroy) doc.destroy(); }
+  return out;
+}
+async function aiReadImages(blob, pageNums, onPages, bg) {
+  const imgs = await renderPages(blob, pageNums);
+  const batches = []; let cur = [], size = 0;
+  for (const im of imgs) { if (cur.length && (cur.length >= 6 || size + im.b64.length > 3500000)) { batches.push(cur); cur = []; size = 0; } cur.push(im); size += im.b64.length; }
+  if (cur.length) batches.push(cur);
+  const texts = new Map(); let done = 0;
+  for (const b of batches) {
+    const prompt = `These ${b.length} images are pages of a pharmacy lecture, in order (image 1 to ${b.length}). For each image, transcribe all the text faithfully in reading order, including text inside boxes, tables, labels and figures. Where boxes are linked by arrows, write the link as "A → B". For a chemical structure or a picture without text, write a one-line description in square brackets. Do not summarize and do not add anything. JSON: {"pages":[{"page":int (the image number),"text":string}]}`;
+    const parts = b.map(im => ({ inline_data: { mime_type: 'image/jpeg', data: im.b64 } })).concat([{ text: prompt }]);
+    let o = null;
+    for (let k = 0; k < 2 && !o; k++) {
+      try { o = await AIX.call({ parts, system: 'You transcribe lecture pages faithfully. Return ONLY valid JSON.', schema: SCHEMAS.transcribe, timeout: 240000, tier: 'lite', bg }); }
+      catch (e) { if (k || (e && (e.daily || e.action))) throw e; }
+    }
+    for (const p of arr(o && o.pages)) { const i = Number(p && p.page); if (Number.isInteger(i) && i >= 1 && i <= b.length) texts.set(b[i - 1].page, (texts.has(b[i - 1].page) ? texts.get(b[i - 1].page) + '\n' : '') + str(p.text)); }
+    done += b.length; if (onPages) { try { onPages(done); } catch (e) { /* progress display only */ } }
+  }
+  return texts;
+}
 async function aiTranscribe(blob, N, onPages) {
-  const b64 = await blobToBase64(blob);
-  const prompt = `This is a scanned pharmacy lecture${N ? ' of ' + N + ' pages' : ''}. Transcribe the readable text of every page faithfully, in reading order, page by page; pages are numbered from 1 in file order. Include text inside tables and figures. For a diagram or chemical structure without text, write a one-line description in square brackets. Do not summarize and do not add anything. JSON: {"pages":[{"page":int,"text":string}]}`;
-  const o = await AIX.call({ parts: [{ inline_data: { mime_type: 'application/pdf', data: b64 } }, { text: prompt }], system: 'You transcribe lecture files faithfully. Return ONLY valid JSON.', schema: SCHEMAS.transcribe, timeout: 300000, onProgress: (t) => onPages && onPages(countItems(t)) });
-  const pages = Array.from({ length: N || 0 }, () => '');
-  for (const p of arr(o.pages)) { const n = pageNum(p && p.page); if (!n || n > 400) continue; while (pages.length < n) pages.push(''); pages[n - 1] = (pages[n - 1] ? pages[n - 1] + '\n' : '') + str(p.text); }
+  const texts = await aiReadImages(blob, Array.from({ length: N }, (_, i) => i + 1), onPages);
+  const pages = Array.from({ length: N }, (_, i) => texts.get(i + 1) || '');
   if (!pages.join('').trim()) throw new AppError('لم أستطع قراءة نص هذا الملف. تأكد أن صفحاته واضحة وأعد المحاولة.');
   return pages;
+}
+// Pages of a text file whose content sits in pictures (an infographic slide, a pasted scan) are read later,
+// in the background, and their text is added to what the file already gave. Needs the file on this device.
+async function ensureOcr(lec, bg) {
+  const want = arr(lec.ocrPages).filter(n => Number.isInteger(n));
+  if (!want.length) return;
+  const blob = await FileVault.get(lec.id);
+  if (!blob) return; // another device: the file is not here, the text the file gave is used as it is
+  const texts = await aiReadImages(blob, want, null, bg);
+  const pages = (lec.text || []).slice();
+  for (const [n, tx] of texts) { if (!tx.trim()) continue; const cur = str(pages[n - 1]); pages[n - 1] = cur && normTxt(tx).includes(normTxt(cur)) ? tx : (cur ? cur + '\n' + tx : tx); }
+  const upd = { textJson: JSON.stringify(capTexts(pages)), ocrPages: [] };
+  saved(await Store.set('lectures', lec.id, upd, { merge: true })); Object.assign(lec, upd); hydrateLecture(lec); patchLecture(lec.id, upd);
 }
 
 /* ---------- fact bank: every testable fact with its page and verbatim quote, checked locally ---------- */
@@ -1223,6 +1295,7 @@ function topicPages(lec, name) {
 function ensureRead(lec, urgent) {
   if (lec.map && lec.facts) return Promise.resolve(lec);
   return laneJob('read:' + lec.id, async (bg) => {
+    try { await ensureOcr(lec, bg); } catch (e) { if (e && (e.daily || e.action)) throw e; /* the file's own text still works */ }
     const r = await aiRead(lec, bg);
     const upd = { factsJson: JSON.stringify(r.facts) };
     if (!lec.map) { upd.mapJson = JSON.stringify(r.map); if (!lec.subject && r.map.subject) upd.subject = r.map.subject; }
@@ -1250,7 +1323,7 @@ function keepGrounded(items, lec, required = true) {
     const f0 = ids.length ? bank.get(ids[0]) : null;
     return Object.assign(x, { facts: ids, page: x.page || (f0 ? f0.page : 0), evidence: f0 ? f0.quote : str(x.evidence), evidencePage: f0 ? f0.page : x.page, verified: ids.length > 0 });
   }).filter(x => !required || x.facts.length);
-  if (items.length && !out.length) throw new AppError('لم نجد في محاضرتك ما يكفي لبناء نتيجة موثوقة هذه المرة. أعد المحاولة.');
+  if (items.length && !out.length) throw vErr('لم نجد في محاضرتك ما يكفي لبناء نتيجة موثوقة هذه المرة. أعد المحاولة.');
   return out;
 }
 // Independent reviewer: drops any question whose key is unsupported, that has a second defensible answer, or that adds claims.
@@ -1265,7 +1338,7 @@ async function aiCheck(items, lec, toQ) {
   const byI = new Map(list.map(q => [q.i, q]));
   const bad = new Set(arr(o.verdicts).filter(v => v && byI.has(v.i) && (v.keySupported === false || v.unsupported === true || arr(v.otherCorrect).some(k => Number.isInteger(k) && k !== byI.get(v.i).answer))).map(v => v.i));
   const kept = items.filter((x, i) => !bad.has(i));
-  if (!kept.length) throw new AppError('لم تجتز الأسئلة التدقيق هذه المرة. أعد المحاولة.');
+  if (!kept.length) throw vErr('لم تجتز الأسئلة التدقيق هذه المرة. أعد المحاولة.');
   return kept;
 }
 
@@ -1278,6 +1351,7 @@ const MEMORY_METHODS = `For each device pick the most effective method and fill 
 - "palace": for ordered steps: place each step in a room of a familiar home, "steps" [{"place","item"}], with a one-line idea in "text".
 Every item must be real content from the lecture. "why": one short sentence on why this method suits this content. "recallQ": a question that tests the content; "recallA": its short answer. Also "topic", "page", "section". JSON: {"items":[...]}`;
 function avoidText(prev) { const l = prev.filter(Boolean).slice(0, 40); return l.length ? '\nDo not repeat or rephrase these earlier items:\n- ' + l.join('\n- ') : ''; }
+const COVER = { simplify: 1, reels: 1, review: 1, diagram: 1 }; // methods that must mention every page with content
 function modePrompt(mode, lec, o = {}) {
   const m = lec.map;
   const calcOk = !m || m.hasCalculations;
@@ -1286,14 +1360,18 @@ function modePrompt(mode, lec, o = {}) {
   const bank = hasBank(lec);
   const ev = bank ? '"facts" (the fact IDs it relies on)' : '"evidence" (ONE sentence copied word for word from the lecture, max 30 words) and "facts": []';
   const P = {
-    simplify: scope
+    simplify: (o.seg || o.fill)
+      ? `Explain ONLY the pages given below, in their order, in depth, for someone outside the field. Give every page that has content its own section (join two consecutive pages in one section only when both are very short, and then use the first page as its "page"). JSON: {"sections":[{"title":string,"text":string (60-160 words),"analogy":string,"page":int,"section":string}]}`
+      : scope
       ? `Explain ONLY the part of the lecture given below (${o.scopeLabel || 'the selected pages'}) in depth, for someone outside the field, step by step. JSON: {"sections":[{"title":string,"text":string (80-200 words),"analogy":string,"page":int,"section":string}]} Use 1-6 sections that follow the order of this part.`
       : `Explain the lecture section by section for someone outside the field. JSON: {"sections":[{"title":string,"text":string (80-180 words),"analogy":string,"page":int,"section":string}]}`,
     diagram: `Build one concept map of the whole lecture. JSON: {"title":string,"nodes":[{"label":string (max 8 words),"page":int,"section":string,"children":[{"label":string,"page":int,"children":[{"label":string,"page":int}]}]}]} Use 3-8 top-level nodes, at most 5 children per node, depth at most 3.`,
     reels: `Turn the lecture into a reel feed in lecture order. A "card" item has: "hook" (max 10 words: a question, a surprising fact or a clinical twist that makes the student want to keep reading), "body" (max 35 words: exactly one exam-relevant idea), "keyword" (the 1-3 word key term, copied exactly from body), "emoji" (one emoji that fits the idea). After every 3 cards add one "quiz" item about those cards: "question", 4 "options", "answer" (index 0-3), "explain" (one sentence). Every item also has "type", ${ev}, "page" and "section". 12-16 items in total; choose the ideas most likely to be examined. ${RULES.mcq}`,
     drugs: `For every drug the lecture discusses, write a story profile in which the drug is a character speaking in the first person. Leave a field empty ("" or []) when the lecture says nothing about it. Fields: "name" (generic name), "class", "tagline" (one first-person sentence capturing its character and key action), "traits" (2-3 short facts, max 5 words each), "scene" (2 sentences: a patient situation where this drug is needed, built from its uses in the lecture), "mission" (its mechanism as 2-5 short cause-and-effect steps in order, each {"text","risk"}; "risk" is true for a step that leads to a harmful effect), "uses" [strings], "enemies" (contraindications and interactions: [{"name","why" (first person, max 15 words)}]), "price" (side effects, max 5 words each), "secret" (the single most exam-worthy fact, first person), "clues" (3 first-person riddle clues that together identify this drug among the other drugs of the lecture, without naming it), ${ev}, "page", "section". ${RULES.story}`,
     counter: `Write 5 realistic dispensing situations in a pharmacy that test this lecture. Vary "caseType" among: prescription, otc (a request without a prescription), counselling, interaction, redflag (a sign that needs referral). "dialogue": 1-3 short lines spoken at the counter [{"who": "Patient" or "Mother" or "Caregiver" or "Doctor", "text"}]. "prescription": {"drug","strength","directions"} only for a prescription case and only with details stated in the lecture; otherwise empty strings. The correct decision must follow directly from the lecture. Also "question", 4 "options", "answer" (index 0-3), "analysis" (4 strings, one per option), "golden" (a short rule to remember), ${ev}, "page", "section". ${RULES.mcq}`,
-    matrix: `Find things in the lecture that students confuse with each other (similar drugs, classes, dosage forms, processes, terms). Build comparison tables and "where is the trap" questions. JSON: {"tables":[{"title":string,"columns":["Feature", string, string, ...],"rows":[[feature, value, value, ...]],"page":int,"section":string}],"traps":[{"question":string,"options":[4 strings],"answer":int,"analysis":[4 strings],"golden":string,"facts":[string],"page":int,"section":string}]} 1-4 tables and 3-5 traps. Every row has exactly as many cells as columns. ${RULES.mcq}`,
+    matrix: o.pairs && o.pairs.length
+      ? `Build one comparison table for EACH group of easily confused items below, in this order:\n${o.pairs.map((x, i) => (i + 1) + ') ' + x.items.join(' vs ') + (x.why ? ' (' + x.why + ')' : '')).join('\n')}\nEach table compares exactly the items of its group, one column per item, on the features the lecture gives that tell them apart (3-6 rows; a cell is "" when the lecture is silent). Its "page" is where the lecture compares them best. Then write one "where is the trap" question per table that tests the difference students are most likely to confuse. JSON: {"tables":[{"title":string,"columns":["Feature", string, string, ...],"rows":[[feature, value, value, ...]],"page":int,"section":string}],"traps":[{"question":string,"options":[4 strings],"answer":int,"analysis":[4 strings],"golden":string,"facts":[string],"page":int,"section":string}]} Every row has exactly as many cells as columns. ${RULES.mcq}`
+      : `Find things in the lecture that students confuse with each other (similar drugs, classes, dosage forms, processes, terms). Build comparison tables and "where is the trap" questions. JSON: {"tables":[{"title":string,"columns":["Feature", string, string, ...],"rows":[[feature, value, value, ...]],"page":int,"section":string}],"traps":[{"question":string,"options":[4 strings],"answer":int,"analysis":[4 strings],"golden":string,"facts":[string],"page":int,"section":string}]} 1-4 tables and 3-5 traps. Every row has exactly as many cells as columns. ${RULES.mcq}`,
     mnemonics: (o.askText
       ? `The student says this is hard to memorize: "${o.askText}". Create 1-3 memory devices for exactly this content.\n${MEMORY_METHODS}`
       : `Choose the facts in this lecture that are hardest to memorize (lists, classifications, sequences, exceptions) and create 4-8 memory devices, using different methods where they fit.\n${MEMORY_METHODS}`) + ` Each device also has ${ev}. ${RULES.story}`,
@@ -1310,7 +1388,11 @@ Every question also has "type", "golden" (a one-sentence rule worth remembering)
     patient: `Write ONE virtual patient case that unfolds through the student's decisions, built only from this lecture. "title", "patient" (one line: age, sex, main problem; a fictional person), "steps": 3-5 decision points in order; each has "situation" (what is happening now, 1-3 sentences), "question", "options" (3-4), "answer" (index of the best decision), "outcomes" (one string per option: what happens to the patient after that choice and why, max 30 words each), ${ev}, "page". Then "summary" (the lesson of the case in 2 sentences), "page", "section". ${RULES.mcq} ${RULES.story}`,
   };
   const textModes = { simplify: 1, diagram: 1, calc: 1 };
-  const p = P[mode] + (scope && mode === 'reels' ? ' Cover ONLY the LECTURE PART below: these are the pages earlier sets did not cover.' : '') + avoidText(o.avoid || []);
+  const span = scope ? Math.min(...o.scopePages) + '-' + Math.max(...o.scopePages) : '';
+  const lead = o.fill ? `An earlier answer missed the pages given below. Cover ONLY them, and every one of them: each must be the "page" of at least one item. `
+    : o.seg ? `This is part ${o.seg} of a longer lecture (pages ${span}). Treat this part as the whole material and use only it. ${COVER[mode] ? 'Cover EVERY page of it that has content: each such page must be the "page" of at least one item.' : 'Spread the items across its pages.'} `
+    : COVER[mode] && !scope ? 'Cover every page of the lecture that has content: each such page must be the "page" of at least one item. ' : '';
+  const p = lead + P[mode] + (scope && mode === 'reels' ? ' Cover ONLY the LECTURE PART below: these are the pages earlier sets did not cover.' : '') + avoidText(o.avoid || []);
   if (textModes[mode]) return p + '\n\nLECTURE' + (scope ? ' PART' : '') + ':' + lectureText(lec, scope ? o.scopePages : null);
   return p + grounding(lec, scope ? o.scopePages : null, true);
 }
@@ -1336,7 +1418,7 @@ function quoteFound(lec, page, quote) {
 }
 function keepVerified(items, lec) {
   const out = items.map(x => Object.assign(x, { verified: quoteFound(lec, x.page, x.evidence) })).filter(x => x.verified);
-  if (items.length && !out.length) throw new AppError('لم نجد في محاضرتك ما يكفي لبناء أسئلة موثوقة هذه المرة. أعد المحاولة.');
+  if (items.length && !out.length) throw vErr('لم نجد في محاضرتك ما يكفي لبناء أسئلة موثوقة هذه المرة. أعد المحاولة.');
   return out;
 }
 function normalizeOutput(mode, o, N, lec) {
@@ -1396,7 +1478,7 @@ function normalizeOutput(mode, o, N, lec) {
     }
     default: r = null;
   }
-  if (!r) throw new AppError('لم تصلح النتيجة لهذه المحاضرة. أعد المحاولة.');
+  if (!r) throw vErr('لم تصلح النتيجة لهذه المحاضرة. أعد المحاولة.');
   return r;
 }
 // Run the independent reviewer over every question-type item of a result.
@@ -1405,7 +1487,7 @@ async function checkOutput(mode, r, lec) {
   if (mode === 'counter') r.cases = await aiCheck(r.cases, lec, asQ);
   else if (mode === 'ladder') r.questions = await aiCheck(r.questions, lec, (q) => q.type === 'mcq' ? asQ(q) : q.type === 'tf' ? { question: q.question, options: ['True', 'False'], answer: q.answer ? 0 : 1, facts: q.facts, evidence: q.evidence } : null);
   else if (mode === 'matrix' && r.traps.length) { try { r.traps = await aiCheck(r.traps, lec, asQ); } catch (e) { r.traps = []; } }
-  else if (mode === 'patient') { r.steps = await aiCheck(r.steps, lec, asQ); if (r.steps.length < 2) throw new AppError('لم تجتز الحالة التدقيق هذه المرة. أعد المحاولة.'); }
+  else if (mode === 'patient') { r.steps = await aiCheck(r.steps, lec, asQ); if (r.steps.length < 2) throw vErr('لم تجتز الحالة التدقيق هذه المرة. أعد المحاولة.'); }
   return r;
 }
 function normQuestion(q, N) {
@@ -1461,7 +1543,12 @@ async function aiTranslate(mode, content, onPct) {
   for (const b of batches) {
     const items = b.map((en, i) => ({ i: i + 1, en }));
     const prompt = `Translate the "en" text of each item into Modern Standard Arabic for a pharmacy student. Return {"items":[{"i","ar"}]} with one item for every input item, same "i". Keep drug names, units, chemical names, abbreviations and technical English terms in English (you may add the Arabic term in parentheses after an English term). Keep numbers, {placeholders} and [[expressions]] exactly as they are. Text that is only a drug name, unit or formula stays unchanged.\n\n${JSON.stringify({ items })}`;
-    const o = await AIX.call({ parts: [{ text: prompt }], system: 'You are a precise English-to-Arabic translator for pharmacy education. Return ONLY valid JSON.', schema: SCHEMAS.trList, timeout: 120000, tier: 'lite', onProgress: (t) => report((t.match(/"ar"\s*:/g) || []).length) });
+    // One failed batch does not lose the others: it is tried once more, and if it still fails its lines stay in English.
+    let o = null;
+    for (let k = 0; k < 2 && !o; k++) {
+      try { o = await AIX.call({ parts: [{ text: prompt }], system: 'You are a precise English-to-Arabic translator for pharmacy education. Return ONLY valid JSON.', schema: SCHEMAS.trList, timeout: 120000, tier: 'lite', onProgress: (t) => report((t.match(/"ar"\s*:/g) || []).length) }); }
+      catch (e) { if (e && (e.daily || e.action)) throw e; o = null; }
+    }
     for (const it of arr(o && o.items)) { const i = Number(it && it.i); const ar = str(it && it.ar); if (Number.isInteger(i) && i >= 1 && i <= b.length && ar) map.set(b[i - 1], ar); }
     done += b.length; report(0);
   }
@@ -2218,7 +2305,7 @@ async function aiCounselScenario(lec) {
   const o = await AIX.call({ parts: [{ text: prompt }], system: systemFor('counsel', lec), schema: SCHEMAS.counselScenario });
   const N = lec.pageCount;
   const checklist = keepGrounded(arr(o.checklist).filter(c => str(c && c.point)).map(c => ({ point: str(c.point), facts: strs(c.facts), evidence: str(c.evidence), page: pageNum(c.page, N) })), lec);
-  if (!str(o.opening) || checklist.length < 3) throw new AppError('لم تصلح الجلسة لهذه المحاضرة. أعد المحاولة.');
+  if (!str(o.opening) || checklist.length < 3) throw vErr('لم تصلح الجلسة لهذه المحاضرة. أعد المحاولة.');
   return { scenario: { drug: str(o.drug), patientName: str(o.patientName) || 'المريض', opening: str(o.opening), background: str(o.background), checklist, page: pageNum(o.page, N), section: str(o.section) }, transcript: [{ who: 'patient', text: str(o.opening) }], report: null };
 }
 async function aiCounselReply(lec, c) {
@@ -2553,18 +2640,11 @@ function frame(o) {
 }
 function go(path) { const target = '#/' + path; if (location.hash === target) route(); else location.hash = target; }
 const loadingState = (msg) => h('div', { class: 'state', role: 'status' }, h('div', { class: 'spinner' }), h('p', { class: 'muted' }, msg || 'جارٍ التحميل…'));
-const liteNote = () => h('div', { class: 'note small', style: 'margin-bottom:12px' }, 'كُتبت هذه النتيجة بالنموذج الأخف بعد انتهاء حصة اليوم من النموذج الأقوى. كل معلومة فيها مرت بالفحص نفسه من محاضرتك.');
 function errorState(e, retry) {
   if (!(e instanceof AppError)) console.error(e);
   const msg = e instanceof AppError ? e.message : 'حدث خطأ غير متوقع. أعد المحاولة.';
   return h('div', { class: 'state error', role: 'alert' }, h('div', { class: 'ico' }, icon('info', 30)), h('p', null, msg),
     e && e.action === 'activate' ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => go('activate') }, S.aiKey ? 'أعد التفعيل' : 'شغّل أستاذك الآن') : null,
-    // The strong models' daily allowance is used up: the student may continue on the lighter model until it renews.
-    e && e.daily && e.lite ? h('button', { class: 'btn btn-primary', type: 'button', onclick(ev) {
-      Quota.allowLite();
-      if (retry) retry(); else { toast('اضغط الزر نفسه مرة أخرى لتكمل.'); const box = ev.currentTarget.closest('.state'); if (box) box.remove(); }
-    } }, icon('spark', 20), 'أكمل بالنموذج الأخف') : null,
-    e && e.daily && e.lite ? h('p', { class: 'small muted', style: 'margin:0' }, 'أو انتظر حتى يتجدد، وكل ما أنشأته محفوظ لك.') : null,
     retry && !(e && e.daily) ? h('button', { class: 'btn btn-ghost', type: 'button', onclick: retry }, icon('refresh', 20), 'أعد المحاولة') : null);
 }
 const emptyState = (ic, title, text, action) => h('div', { class: 'state' }, h('div', { class: 'ico' }, icon(ic, 30)), h('h3', null, title), text ? h('p', { class: 'muted' }, text) : null, action || null);
@@ -2651,6 +2731,7 @@ function prepInBackground(lec, onChange) {
   return ensureRead(lec).then(tick, () => null); // structures are located only when the student opens the lab
 }
 function hydrateLecture(l) {
+  l._segs = undefined;
   try { l.text = l.textJson ? JSON.parse(l.textJson) : null; } catch (e) { l.text = null; }
   try { l.map = l.mapJson ? JSON.parse(l.mapJson) : null; } catch (e) { l.map = null; }
   try { l.facts = l.factsJson ? JSON.parse(l.factsJson) : null; } catch (e) { l.facts = null; }
@@ -2687,6 +2768,8 @@ async function loadSettings() {
 function parseHash() { const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent); return { name: parts[0] || 'home', args: parts.slice(1) }; }
 window.addEventListener('hashchange', route);
 async function route() {
+  if (Update.apply()) return;
+  Update.check();
   Ask.unmount();
   const r = parseHash(); S.route = r;
   if (!S.authReady) return;
@@ -2927,13 +3010,23 @@ async function inspectPdf(file) {
   const buf = await file.arrayBuffer();
   if (String.fromCharCode(...new Uint8Array(buf.slice(0, 5))) !== '%PDF-') throw new AppError('هذا الملف ليس PDF صالحًا.');
   const hash = await sha256Hex(buf);
-  const r = { hash, pages: 0, pageTexts: [], scanned: false, textOk: false };
+  const r = { hash, pages: 0, pageTexts: [], scanned: false, textOk: false, ocrPages: [] };
   try {
     const lib = await loadPdfJs();
     const doc = await lib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
     r.pages = doc.numPages;
     if (r.pages > LIMITS.maxPages) throw new AppError('المحاضرة أطول من ' + LIMITS.maxPages + ' صفحة. قسّمها إلى أجزاء أصغر.');
-    for (let i = 1; i <= r.pages; i++) { const pg = await doc.getPage(i); const tc = await pg.getTextContent(); r.pageTexts.push(tc.items.map(x => x.str).join(' ').replace(/\s+/g, ' ').trim()); }
+    const O = lib.OPS || {}; const imgOps = new Set([O.paintImageXObject, O.paintInlineImageXObject, O.paintImageXObjectRepeat, O.paintJpegXObject].filter(x => x != null));
+    r.ocrPages = [];
+    for (let i = 1; i <= r.pages; i++) {
+      const pg = await doc.getPage(i); const tc = await pg.getTextContent();
+      const tx = tc.items.map(x => x.str).join(' ').replace(/\s+/g, ' ').trim(); r.pageTexts.push(tx);
+      // A page with little text but a picture probably carries its content inside the picture.
+      const len = tx.replace(/\s+/g, '').length;
+      if (len < LIMITS.pageTextMin) r.ocrPages.push(i);
+      else if (len < 300) { try { const ol = await pg.getOperatorList(); if (ol.fnArray.some(f => imgOps.has(f))) r.ocrPages.push(i); } catch (e) { /* text only */ } }
+      if (pg.cleanup) pg.cleanup();
+    }
     // Scanned only when about 70% of pages or more carry no text: slides with short text and some image-only pages still read as text.
     const empty = r.pageTexts.filter(t => t.replace(/\s+/g, '').length < LIMITS.pageTextMin).length;
     r.scanned = r.pages > 0 && empty >= Math.ceil(r.pages * 0.7); r.textOk = true;
@@ -2951,13 +3044,13 @@ function capTexts(pages) {
 }
 async function prepareLecture(lecture, blob, pre, onPages) {
   try {
-    let pages;
-    if (pre.textOk && !pre.scanned) pages = pre.pageTexts;
+    let pages, ocrPages = [];
+    if (pre.textOk && !pre.scanned) { pages = pre.pageTexts; ocrPages = arr(pre.ocrPages); }
     else {
       if (!S.aiKey) { LS.set('lecture.afterActivate', lecture.id); throw new AppError('الملف مصوّر، ونحتاج أن نشغّل أستاذك لنقرأه. خطوة واحدة، مرة واحدة فقط.', 'activate'); }
       pages = await aiTranscribe(blob, pre.pages || lecture.pageCount, onPages);
     }
-    const upd = { status: 'ready', textJson: JSON.stringify(capTexts(pages)), pageCount: lecture.pageCount || pages.length, errorMsg: '' };
+    const upd = { status: 'ready', textJson: JSON.stringify(capTexts(pages)), pageCount: lecture.pageCount || pages.length, errorMsg: '', ocrPages };
     saved(await Store.set('lectures', lecture.id, upd, { merge: true })); Object.assign(lecture, upd); hydrateLecture(lecture); patchLecture(lecture.id, upd);
     if (lecture.isTrial && subState() === 'trial') {
       saved(await Store.batch([
@@ -3046,14 +3139,75 @@ async function screenUpload() {
 }
 
 /* ============================== SCREEN 4: LECTURE PAGE ============================== */
+/* ---------- long lectures are studied in parts ---------- */
+// Parts are cut by amount of content, not by page count: a light 25-slide deck stays whole, a dense 15-page
+// handout is split. A part holds about ten slides' worth, so every slide gets its share of each answer.
+const SEG = { whole: 12000, target: 7000, maxPages: 12 };
+// Methods that work on the lecture as a whole even when it is studied in parts.
+const WHOLE_MODES = { matrix: 1, teach: 1, lab: 1, counsel: 1 };
+function lectureSegs(lec) {
+  if (!lec) return null;
+  if (lec._segs !== undefined) return lec._segs;
+  let segs = null;
+  if (lec.segsJson) { try { segs = arr(JSON.parse(lec.segsJson)); } catch (e) { segs = null; } if (segs && segs.length < 2) segs = null; }
+  if (!segs) {
+    const texts = lec.text || []; const N = texts.length; const w = texts.map(x => normTxt(x).length);
+    const total = w.reduce((a, b) => a + b, 0);
+    if (N >= 6 && (total > SEG.whole || N > 25)) {
+      const groups = []; let cur = [], acc = 0;
+      for (let p = 1; p <= N; p++) { cur.push(p); acc += w[p - 1]; if (acc >= SEG.target || cur.length >= SEG.maxPages) { groups.push(cur); cur = []; acc = 0; } }
+      if (cur.length) { if (groups.length && (cur.length < 3 || acc < SEG.target * 0.45)) groups[groups.length - 1] = groups[groups.length - 1].concat(cur); else groups.push(cur); }
+      if (groups.length > 1) segs = groups.map((pages, i) => ({ n: i + 1, from: pages[0], to: pages[pages.length - 1] }));
+    }
+  }
+  if (segs) segs.forEach(sg => { sg.pages = Array.from({ length: sg.to - sg.from + 1 }, (_, i) => sg.from + i); });
+  lec._segs = segs; return segs;
+}
+const segName = (sg) => 'الجزء ' + sg.n + ' (' + pagesLabel(sg.pages) + ')';
+// The parts are fixed once the student starts on them, so a later reading of the file never moves their pages.
+function keepSegs(lec) {
+  const segs = lectureSegs(lec); if (!segs || lec.segsJson) return;
+  const upd = { segsJson: JSON.stringify(segs.map(sg => ({ n: sg.n, from: sg.from, to: sg.to }))) };
+  lec.segsJson = upd.segsJson;
+  Store.set('lectures', lec.id, upd, { merge: true }).then(() => patchLecture(lec.id, upd), () => { /* recomputed next time */ });
+}
+const outPath = (lid, mode, seg, part) => 'out/' + encodeURIComponent(lid) + '/' + mode + (seg ? '/' + (part || 0) + '/' + seg : part ? '/' + part : '');
+// The lecture page of a long lecture: its parts first, then the methods that look at the whole lecture.
+function segOverview(lec, outs, segs) {
+  const done = (n) => new Set(outs.filter(o => (o.seg || 0) === n).map(o => o.mode)).size;
+  const whole = [['diagram', 'المخطط الكامل', 'مخططات الأجزاء مجموعة بالترتيب'], ['review', 'صفحات المراجعة', 'صفحة مراجعة لكل جزء، تُطبع معًا'],
+    ['matrix', MODES.matrix.ar, 'كل زوج متشابه في المحاضرة كلها'], ['teach', MODES.teach.ar, MODES.teach.desc], ['lab', MODES.lab.ar, MODES.lab.desc], ['counsel', MODES.counsel.ar, MODES.counsel.desc]]
+    .filter(([k]) => k === 'diagram' || k === 'review' || !modeBlocked(k, lec.map, lec));
+  return h('div', { class: 'stack', style: 'margin-top:12px' },
+    h('div', { class: 'note' }, 'محاضرتك طويلة، فقسّمناها إلى ' + plural(segs.length, 'جزء واحد', 'جزأين', 'أجزاء', 'جزءًا') + ' حتى يأخذ كل سلايد حقه من الشرح. ادرسها جزءًا جزءًا.'),
+    h('h2', { style: 'margin-bottom:0' }, 'الأجزاء'),
+    h('div', { class: 'stack segs' }, segs.map(sg => { const n = done(sg.n);
+      return h('a', { class: 'card lect seg', href: '#/lecture/' + encodeURIComponent(lec.id) + '/' + sg.n },
+        h('div', { class: 'spread' }, h('b', null, 'الجزء ' + sg.n), h('span', { class: 'chip' + (n ? ' green' : ' gray') }, n ? 'درست فيه ' + plural(n, 'طريقة واحدة', 'طريقتين', 'طرق', 'طريقة') : 'لم تبدأه بعد')),
+        h('span', { class: 'small muted' }, pagesLabel(sg.pages))); })),
+    h('h2', { style: 'margin-bottom:0' }, 'المحاضرة كاملة'),
+    h('div', { class: 'modes tiles' }, whole.map(([k, ar, d]) => h('button', { class: 'mode', type: 'button', onclick: () => go(outPath(lec.id, k, 0)) },
+      h('span', { class: 'mi' }, icon(MODES[k].icon, 22)), h('b', null, ar), h('span', { class: 'd' }, d)))));
+}
+// A part-based method seen for the whole lecture: each part's result in order, or a button to make it.
+function segGather(lec, outs, segs, mode) {
+  const box = h('div', { class: 'stack' }, h('p', { class: 'small muted', style: 'margin:0' }, mode === 'diagram' ? 'مخطط لكل جزء من محاضرتك، بالترتيب.' : 'صفحة مراجعة لكل جزء من محاضرتك، بالترتيب. تطبعها كلها من «احفظ في هاتفي» في صفحة المحاضرة.'));
+  for (const sg of segs) {
+    const o = outs.filter(x => x.mode === mode && (x.seg || 0) === sg.n).sort((a, b) => b.part - a.part)[0];
+    box.append(h('section', { class: 'card stack' }, h('div', { class: 'spread' }, h('h3', { style: 'margin:0' }, segName(sg)), o ? h('a', { class: 'small', href: '#/' + outPath(lec.id, mode, sg.n) }, 'افتح') : null),
+      o ? renderOutput(mode, o.content, { lang: 'en', reveal: false, onResult: () => { /* view only */ }, onRecall: () => { /* view only */ } })
+        : h('button', { class: 'btn btn-soft btn-sm', type: 'button', style: 'align-self:flex-start', onclick: () => go(outPath(lec.id, mode, sg.n)) }, icon('plus', 18), mode === 'diagram' ? 'أنشئ مخطط هذا الجزء' : 'أنشئ صفحة هذا الجزء')));
+  }
+  return box;
+}
 function partLabel(o) {
   if (o.mode === 'teach') return 'جلسة ' + o.part;
   if (o.label) return o.label;
   if (MODES[o.mode] && (MODES[o.mode].kind === 'scoped' || MODES[o.mode].kind === 'custom')) return 'المحاضرة كلها';
   return o.part > 1 ? 'المجموعة ' + o.part : '';
 }
-async function screenLecture(id) {
-  const v = frame({ title: 'المحاضرة', back: 'home', nav: 'home' });
+async function screenLecture(id, segArg) {
+  const v = frame({ title: 'المحاضرة', back: segArg ? 'lecture/' + encodeURIComponent(id) : 'home', nav: 'home' });
   v.append(loadingState());
   let lec, outs;
   try { lec = await getLecture(id); outs = lec.status === 'ready' ? await getOutputs(id) : []; }
@@ -3096,11 +3250,21 @@ async function screenLecture(id) {
     return;
   }
   if (isTrialLecture(lec) && subState() !== 'active') v.append(h('div', { class: 'note', style: 'margin-top:12px' }, 'محاضرة التجربة: تستطيع استعمال كل طريقة مرة واحدة. ما تنشئه يبقى محفوظًا لك.'));
+  const segs = lectureSegs(lec); const seg = segs && segs[Number(segArg) - 1] ? Number(segArg) : 0;
+  if (seg) {
+    const sg = segs[seg - 1]; $('#topbar h1').textContent = 'الجزء ' + seg;
+    v.append(h('div', { class: 'card stack segbar', style: 'margin-top:12px' }, h('div', { class: 'spread' }, h('b', null, segName(sg)), h('span', { class: 'small muted' }, seg + ' من ' + segs.length)),
+      h('div', { class: 'row' }, seg > 1 ? h('a', { class: 'btn btn-ghost btn-sm', href: '#/lecture/' + encodeURIComponent(lec.id) + '/' + (seg - 1) }, 'الجزء السابق') : null,
+        seg < segs.length ? h('a', { class: 'btn btn-ghost btn-sm', href: '#/lecture/' + encodeURIComponent(lec.id) + '/' + (seg + 1) }, 'الجزء التالي') : null,
+        h('a', { class: 'btn btn-ghost btn-sm', href: '#/lecture/' + encodeURIComponent(lec.id) }, 'كل الأجزاء'))));
+  }
   const status = h('div'); const pathBox = h('div'); const allBox = h('div');
   v.append(status, pathBox, allBox);
   const draw = () => {
-    pathBox.textContent = ''; pathBox.append(studyWithMe(lec, outs));
-    allBox.textContent = ''; allBox.append(allMethods(lec, outs, isTrialLecture(lec) && subState() !== 'active'));
+    pathBox.textContent = ''; allBox.textContent = '';
+    if (segs && !seg) { pathBox.append(segOverview(lec, outs, segs)); return; }
+    pathBox.append(studyWithMe(lec, outs, seg));
+    allBox.append(allMethods(lec, outs, isTrialLecture(lec) && subState() !== 'active', seg));
   };
   draw();
   const reading = !lec.map;
@@ -3109,43 +3273,97 @@ async function screenLecture(id) {
   prepInBackground(lec, () => { if (pathBox.isConnected) draw(); }).then(() => { status.textContent = ''; if (pathBox.isConnected) draw(); });
   v.append(h('h2', null, 'سجل المحاضرة'));
   if (!outs.length) v.append(h('p', { class: 'muted small' }, 'لم تنشئ شيئًا بعد. ابدأ من «ادرسها معي»، وكل ما تنشئه يُحفظ هنا بالترتيب.'));
-  else v.append(h('ol', { class: 'timeline' }, [...outs].sort((a, b) => a.createdAt - b.createdAt).filter(o => MODES[o.mode]).map(o => h('li', null, h('a', { href: '#/out/' + encodeURIComponent(lec.id) + '/' + o.mode + '/' + o.part },
-    h('b', null, MODES[o.mode].ar, (o.part > 1 || o.label || o.mode === 'teach') ? ' — ' + partLabel(o) : ''),
+  else v.append(h('ol', { class: 'timeline' }, [...outs].sort((a, b) => a.createdAt - b.createdAt).filter(o => MODES[o.mode] && (!seg || (o.seg || 0) === seg)).map(o => h('li', null, h('a', { href: '#/' + outPath(lec.id, o.mode, o.seg || 0, o.part) },
+    h('b', null, MODES[o.mode].ar, o.seg && segs ? ' — الجزء ' + o.seg : '', (o.part > 1 || (o.label && !o.seg) || o.mode === 'teach') ? ' — ' + partLabel(o) : ''),
     h('div', { class: 'row small muted' }, h('span', null, fmtDate(o.createdAt)), o.lastTotal ? h('span', { class: 'chip' }, o.lastScore + '/' + o.lastTotal) : null, o.translationJson ? h('span', { class: 'chip gray' }, 'مترجمة') : null))))));
 }
-function methodState(lec, outs, key) {
-  const n = outs.filter(o => o.mode === key).length;
-  const locked = !n && !canGenerate(lec, 0);
+function methodState(lec, outs, key, seg = 0) {
+  const n = outs.filter(o => o.mode === key && (o.seg || 0) === seg).length;
+  const locked = !n && !canGenerate(lec, outs.filter(o => o.mode === key).length);
   return { n, locked, badge: n ? h('span', { class: 'chip green badge' }, icon('check', 14)) : locked ? h('span', { class: 'chip gray badge' }, icon('lock', 14)) : null };
 }
 // The lecture opens on this: three steps, the methods that fit this lecture, and why each one was chosen.
-function studyWithMe(lec, outs) {
-  const steps = recommend(lec);
+function studyWithMe(lec, outs, seg = 0) {
+  const steps = recommend(lec, seg);
   return h('section', { class: 'card swm', 'aria-labelledby': 'swm-h' },
     h('div', { class: 'swm-head' }, h('h2', { id: 'swm-h' }, 'ادرسها معي'), h('p', { class: 'small muted', style: 'margin:0' }, lec.map ? 'اخترنا لك من ' + N_MODES() + ' طريقة ما يناسب هذه المحاضرة.' : 'هذه البداية. نكمل اختيار الطرق حين ننتهي من قراءة محاضرتك.')),
     h('ol', { class: 'swm-steps' }, steps.map((st, i) => h('li', null,
       h('div', { class: 'swm-step' }, h('span', { class: 'num' }, String(i + 1)), h('b', null, st.ar)),
       h('div', { class: 'swm-list' }, st.items.map(it => {
-        const m = MODES[it.mode]; const s = methodState(lec, outs, it.mode);
-        return h('button', { class: 'swm-item' + (s.locked ? ' locked' : ''), type: 'button', onclick: () => go('out/' + encodeURIComponent(lec.id) + '/' + it.mode) },
+        const m = MODES[it.mode]; const s = methodState(lec, outs, it.mode, seg);
+        return h('button', { class: 'swm-item' + (s.locked ? ' locked' : ''), type: 'button', onclick: () => go(outPath(lec.id, it.mode, seg)) },
           h('span', { class: 'mi' }, icon(m.icon, 22)), h('span', { class: 'meta' }, h('b', null, m.ar), h('span', { class: 'small muted' }, it.reason)), s.badge);
       }))))));
 }
 // All 16 methods: what fits this lecture is active; the rest says where it appears.
-function allMethods(lec, outs, open) {
+function allMethods(lec, outs, open, seg = 0) {
   const preview = !S.aiKey;
-  const grid = h('div', { class: 'modes tiles' }, Object.entries(MODES).map(([key, m]) => {
-    const blocked = preview ? null : modeBlocked(key, lec.map, lec); const s = methodState(lec, outs, key);
+  const list = Object.entries(MODES).filter(([key]) => !seg || !WHOLE_MODES[key]);
+  const grid = h('div', { class: 'modes tiles' }, list.map(([key, m]) => {
+    const blocked = preview ? null : modeBlocked(key, lec.map, lec); const s = methodState(lec, outs, key, seg);
     return h('button', { class: 'mode' + (blocked ? ' dim' : '') + (s.locked && !blocked ? ' locked' : ''), type: 'button', 'aria-disabled': blocked || preview ? 'true' : null, onclick() {
       if (preview) { toast('شغّل أستاذك أولًا، مرة واحدة فقط.'); return; }
       if (blocked) { toast(blocked); return; }
-      go('out/' + encodeURIComponent(lec.id) + '/' + key);
+      go(outPath(lec.id, key, seg));
     } }, blocked || preview ? null : s.badge, h('span', { class: 'mi' }, icon(m.icon, 22)), h('b', null, m.ar), h('span', { class: 'd' }, blocked || m.desc));
   }));
-  return h('details', { class: 'allm', open: open ? true : null }, h('summary', null, h('span', null, 'كل الطرق'), h('span', { class: 'chip' }, String(Object.keys(MODES).length))), grid);
+  return h('details', { class: 'allm', open: open ? true : null }, h('summary', null, h('span', null, seg ? 'كل طرق هذا الجزء' : 'كل الطرق'), h('span', { class: 'chip' }, String(list.length))), grid);
 }
 
 /* ============================== SCREEN 5: RESULT ============================== */
+/* ---------- matrix: every confusable pair of the lecture, shown a few at a time ---------- */
+const PAIRS_SCHEMA = obj({ pairs: list(obj({ items: sList, why: T.s, page: T.i })) });
+const MATRIX_BATCH = 4;
+const pairKey = (x) => x.items.map(normTxt).sort().join('|');
+function itemInText(all, it) {
+  const n = normTxt(it); if (!n) return false;
+  if (all.includes(n)) return true;
+  const w = n.split(' ').filter(x => x.length >= 4);
+  return w.length > 0 && w.filter(x => all.includes(' ' + x)).length >= Math.ceil(w.length * 0.6);
+}
+function normPairs(o, lec) {
+  const N = (lec.text || []).length; const all = ' ' + normTxt((lec.text || []).join(' ')) + ' ';
+  const seen = new Set(); const out = [];
+  for (const x of arr(o && o.pairs)) {
+    const items = [...new Set(strs(x && x.items).map(s => s.trim()).filter(Boolean))].slice(0, 4);
+    if (items.length < 2 || !items.every(it => itemInText(all, it))) continue;
+    const p = { items, why: str(x.why), page: pageNum(x.page, N) }; const k = pairKey(p);
+    if (seen.has(k)) continue; seen.add(k); out.push(p);
+  }
+  return out.slice(0, 60);
+}
+async function aiPairs(lec, onProgress) {
+  const prompt = `List EVERY pair or small group (2-3 items) of things in this lecture that a student could confuse with each other in an exam: drugs with similar names or actions, members of one class that differ in key features, dosage forms, processes, methods, conditions, terms, mechanisms and similar numbers. Go through the whole lecture page by page and skip none, including pairs whose items sit on distant pages. Write each item exactly as the lecture names it. "why": what makes them easy to mix up (max 12 words). "page": the page where they are best compared. Order them by first appearance. Return an empty list when nothing in the lecture is easily confused. JSON: {"pairs":[{"items":[string],"why":string,"page":int}]}` + '\n\nLECTURE:' + lectureText(lec);
+  const o = await AIX.call({ parts: [{ text: prompt }], system: systemFor('matrix', lec), schema: PAIRS_SCHEMA, timeout: 180000, onProgress });
+  return normPairs(o, lec);
+}
+function lecturePairs(lec) {
+  if (!lec.pairsJson) return null;
+  try { const p = JSON.parse(lec.pairsJson); return Array.isArray(p) ? p : null; } catch (e) { return null; }
+}
+async function findPairs(lec, onProgress) {
+  const pairs = await aiPairs(lec, onProgress);
+  const upd = { pairsJson: JSON.stringify(pairs) };
+  saved(await Store.set('lectures', lec.id, upd, { merge: true })); lec.pairsJson = upd.pairsJson; patchLecture(lec.id, upd);
+  return pairs;
+}
+// The pages a batch of pairs is written from: where its items are named, with the pages around them.
+function pairPages(lec, batch) {
+  const texts = lec.text || []; const N = texts.length; const want = new Set();
+  const names = batch.flatMap(x => x.items.map(normTxt)).filter(n => n.length >= 3);
+  texts.forEach((tx, i) => { const n = ' ' + normTxt(tx) + ' '; if (names.some(nm => n.includes(nm))) want.add(i + 1); });
+  batch.forEach(x => { if (x.page) want.add(x.page); });
+  const pages = new Set(); want.forEach(p => { for (const q of [p - 1, p, p + 1]) if (q >= 1 && q <= N) pages.add(q); });
+  return pages.size && pages.size <= N * 0.6 ? [...pages].sort((a, b) => a - b) : [];
+}
+function matrixOpts(lec, pairs, done) {
+  const left = pairs.map((x, i) => [x, i]).filter(([x]) => !done.has(pairKey(x)));
+  const batch = left.slice(0, MATRIX_BATCH);
+  if (!batch.length) return null;
+  const sel = batch.map(b => b[0]);
+  return { pairs: sel, scopePages: pairPages(lec, sel), scopeLabel: 'الأزواج ' + rangesLabel(batch.map(b => b[1] + 1)) };
+}
+const pairsDone = (outs) => new Set(outs.flatMap(o => arr(o.content && o.content.pairs)));
 async function generateOutput(lecture, mode, part, opts = {}, onProgress) {
   const N = lecture.pageCount || 0;
   if (mode === 'teach') {
@@ -3156,19 +3374,50 @@ async function generateOutput(lecture, mode, part, opts = {}, onProgress) {
     const locate = opts.topic && !pages.length;
     let prompt = `The student reviewed ${what} of the lecture and then explained it in their own words without looking. ${locate ? 'First find the part of the LECTURE that covers this topic and compare ONLY with that part. If the lecture does not cover it, return score 0, empty lists and a summary saying the lecture does not cover this topic.' : 'Compare the explanation ONLY with the LECTURE PART below.'} Judge meaning, not wording or language (the student may write in Arabic). Be strict but kind. "correct": the ideas they explained correctly. "missing": the important points of this part they left out, most important first. "wrong": statements that contradict the lecture, each with the fix and its page. "score" 0-10 reflects both coverage of this part and correctness. "summary": 1-2 sentences telling the student where they stand in this part and what to review next. Write the feedback in English. JSON: {"score":int 0-10,"correct":[string],"missing":[string],"wrong":[{"said":string,"fix":string,"page":int}],"summary":string,"page":int,"section":string}`;
     prompt += `\n\nLECTURE${pages.length ? ' PART' : ''}:${lectureText(lecture, pages.length ? pages : null)}\n\nSTUDENT EXPLANATION:\n${opts.studentText}`;
-    const c = normalizeOutput('teach', await AIX.call({ parts: [{ text: prompt }], system: systemFor('teach', lecture), schema: SCHEMAS.teach, onProgress }), N, lecture);
+    const c = await withRecheck((extra) => AIX.call({ parts: [{ text: prompt + extra }], system: systemFor('teach', lecture), schema: SCHEMAS.teach, onProgress }).then(o => normalizeOutput('teach', o, N, lecture)));
     c.section = opts.sectionTitle; return c;
   }
-  if (mode === 'counsel') return aiCounselScenario(lecture);
-  const r = normalizeOutput(mode, await AIX.call({ parts: [{ text: modePrompt(mode, lecture, opts) }], system: systemFor(mode, lecture), schema: SCHEMAS[mode], onProgress }), N, lecture);
-  return checkOutput(mode, r, lecture);
+  if (mode === 'counsel') return withRecheck(() => aiCounselScenario(lecture));
+  return withRecheck((extra) => AIX.call({ parts: [{ text: modePrompt(mode, lecture, opts) + extra }], system: systemFor(mode, lecture), schema: SCHEMAS[mode], onProgress })
+    .then(o => checkOutput(mode, normalizeOutput(mode, o, N, lecture), lecture)));
+}
+const RECHECK_NOTE = '\n\nIMPORTANT: an earlier answer was rejected because its items could not be traced to the lecture. Use only what the lecture states, cite fact IDs exactly as given (or copy the evidence sentence word for word), and keep every field in the requested shape.';
+const UNFIT_MSG = 'لم نجد في هذه الصفحات ما يكفي لهذه الطريقة. جرّب طريقة أخرى، أو صفحات أخرى من محاضرتك.';
+// A result that fails the checks is written once more, quietly; a second failure says honestly that the pages do not fit.
+async function withRecheck(make) {
+  try { return await make(''); } catch (e) { if (!e || !e.validation) throw e; }
+  try { return await make(RECHECK_NOTE); } catch (e) { if (e && e.validation) { const x = new AppError(UNFIT_MSG); x.unfit = true; throw x; } throw e; }
+}
+// After a result is written, the pages it did not mention are written once more and added to it, so no slide is skipped.
+async function completeCoverage(lec, mode, content, opts) {
+  const N = (lec.text || []).length;
+  const want = arr(opts.scopePages).length ? opts.scopePages : Array.from({ length: N }, (_, i) => i + 1);
+  const cited = pagesIn(content);
+  const missing = want.filter(p => !cited.has(p) && normTxt((lec.text || [])[p - 1] || '').length >= 150);
+  if (!missing.length) return content;
+  try {
+    const extra = await generateOutput(lec, mode, 0, { scopePages: missing.slice(0, 15), scopeLabel: pagesLabel(missing), fill: true, seg: opts.seg || 0 });
+    return mergeContent(mode, content, extra);
+  } catch (e) { return content; } // the first answer still stands; the reels list shows what is left
+}
+function mergeContent(mode, a, b) {
+  const byPage = (xs) => xs.map((x, i) => [x, i]).sort((p, q) => ((p[0].page || 0) - (q[0].page || 0)) || (p[1] - q[1])).map(p => p[0]);
+  if (mode === 'simplify') return Object.assign({}, a, { sections: byPage(arr(a.sections).concat(arr(b.sections))) });
+  if (mode === 'reels') return Object.assign({}, a, { cards: arr(a.cards).concat(arr(b.cards)) });
+  if (mode === 'diagram') return Object.assign({}, a, { nodes: arr(a.nodes).concat(arr(b.nodes)) });
+  if (mode === 'review') return Object.assign({}, a, { must: arr(a.must).concat(arr(b.must)), traps: arr(a.traps).concat(arr(b.traps)), defs: arr(a.defs).concat(arr(b.defs)), chains: arr(a.chains).concat(arr(b.chains)), compare: a.compare || b.compare || null });
+  return a;
 }
 async function createOutput(lecture, mode, part, opts, onProgress) {
   const t0 = Date.now();
-  const content = await generateOutput(lecture, mode, part, opts, onProgress);
+  let content = await generateOutput(lecture, mode, part, opts, onProgress);
+  if (COVER[mode] && !opts.askText) content = await completeCoverage(lecture, mode, content, opts);
   if (AIX.liteAt >= t0) content._lite = true;
-  const id = lecture.id + '_' + mode + '_' + part;
-  const doc = { ownerUid: S.user.uid, lectureId: lecture.id, mode, part, contentJson: JSON.stringify(content), translationJson: '', regenCount: 0, lastScore: null, lastTotal: null, studentText: opts.studentText || '', sectionTitle: opts.sectionTitle || '', label: opts.scopeLabel || '', scopePages: opts.scopePages || [], createdAt: Date.now() };
+  if (mode === 'matrix' && arr(opts.pairs).length) content.pairs = opts.pairs.map(pairKey);
+  const seg = opts.seg || 0;
+  if (seg) keepSegs(lecture);
+  const id = lecture.id + '_' + mode + (seg ? '_s' + seg : '') + '_' + part;
+  const doc = { ownerUid: S.user.uid, lectureId: lecture.id, mode, part, seg, contentJson: JSON.stringify(content), translationJson: '', regenCount: 0, lastScore: null, lastTotal: null, studentText: opts.studentText || '', sectionTitle: opts.sectionTitle || '', label: opts.scopeLabel || '', scopePages: opts.scopePages || [], createdAt: Date.now() };
   saved(await Store.set('outputs', id, doc));
   doc.id = id; doc.content = content;
   (S.outputs[lecture.id] = S.outputs[lecture.id] || []).push(doc);
@@ -3249,14 +3498,47 @@ function rangesLabel(ps) {
   return out.join('، ');
 }
 // Pages with real content that no result of this method has cited yet (title-only slides are ignored).
-function uncoveredPages(lec, outs) {
+function uncoveredPages(lec, outs, within) {
   const cov = new Set(); outs.forEach(o => pagesIn(o.content, cov));
   const texts = lec.text || []; const res = [];
-  for (let p = 1; p <= texts.length; p++) if (!cov.has(p) && normTxt(texts[p - 1]).length >= 150) res.push(p);
+  for (const p of (within || texts.map((_, i) => i + 1))) if (!cov.has(p) && normTxt(texts[p - 1] || '').length >= 150) res.push(p);
   return res;
 }
-const PROGRESSIVE = { simplify: 1, reels: 1, review: 1, mnemonics: 1, drugs: 1 };
-const liveCount = (mode, r) => !r ? 0 : mode === 'review' ? arr(r.must).length + arr(r.traps).length + arr(r.defs).length + (r.compare ? 1 : 0) : arr(r.sections || r.cards || r.drugs || r.items).length;
+// Work in progress keeps going when the student leaves its screen; coming back shows its progress instead of starting it again.
+const Jobs = {
+  map: new Map(),
+  key: (lid, mode, seg) => lid + '|' + mode + '|' + (seg || 0),
+  get(k) { return this.map.get(k); },
+  start(k, title, run) {
+    const j = { title, sink: null, text: '' };
+    j.promise = run((tx) => { j.text = tx; if (j.sink) j.sink(tx); });
+    this.map.set(k, j);
+    j.promise.then(() => this.map.delete(k), () => this.map.delete(k));
+    return j;
+  }
+};
+// A screen that shows saved work is drawn again when new work for it is saved, unless the student is typing or has a panel open.
+function softRefresh(hashPrefix) {
+  if (!location.hash.startsWith(hashPrefix)) return;
+  const a = document.activeElement;
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable)) return;
+  if (document.body.classList.contains('noscroll')) return;
+  const y = window.scrollY; Promise.resolve(route()).then(() => window.scrollTo(0, y));
+}
+// A new version is noticed when the app comes back to the screen, and loaded at the next move between screens, never over work.
+const Update = {
+  ready: false, last: 0,
+  async check() {
+    if (this.ready || location.protocol !== 'https:' || !navigator.onLine || Date.now() - this.last < 10 * 60000) return;
+    this.last = Date.now();
+    try { const r = await fetch('sw.js', { cache: 'no-store' }); const m = /const CACHE = 'lecture-(v[\d.]+)'/.exec(await r.text()); if (m && m[1] !== APP.version) this.ready = true; }
+    catch (e) { /* offline: checked again later */ }
+  },
+  apply() { if (!this.ready || AIX.busy) return false; this.ready = false; location.reload(); return true; }
+};
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Update.check(); });
+const PROGRESSIVE = { simplify: 1, reels: 1, review: 1, mnemonics: 1, drugs: 1, teach: 1 };
+const liveCount = (mode, r) => !r ? 0 : mode === 'teach' ? 1 + arr(r.correct).length + arr(r.missing).length + arr(r.wrong).length : mode === 'review' ? arr(r.must).length + arr(r.traps).length + arr(r.defs).length + (r.compare ? 1 : 0) : arr(r.sections || r.cards || r.drugs || r.items).length;
 const EXPECT = { simplify: 6, diagram: 20, reels: 14, drugs: 5, counter: 5, matrix: 8, mnemonics: 7, review: 22, ladder: 10, spot: 14, teach: 3, calc: 4, patient: 5, counsel: 6 };
 function genProgress(title, expected) {
   const count = h('b', null, '0'); const secs = h('span', null, '0'); const fill = h('i', { style: 'width:4%' });
@@ -3270,27 +3552,47 @@ function genProgress(title, expected) {
     update(text) { const n = countItems(text); count.textContent = String(n); fill.style.width = Math.max(4, Math.min(96, Math.round(n / Math.max(1, expected) * 100))) + '%'; },
     pct(p) { count.textContent = p + '%'; fill.style.width = Math.max(4, Math.min(99, p)) + '%'; } };
 }
-async function screenOutput(lectureId, mode, partArg) {
+async function screenOutput(lectureId, mode, partArg, segArg) {
   const meta = MODES[mode]; if (!meta) return go('lecture/' + encodeURIComponent(lectureId));
-  const v = frame({ title: meta.ar, back: 'lecture/' + encodeURIComponent(lectureId), nav: 'home' });
+  let seg = Number(segArg) || 0; if (partArg === '0') partArg = null;
+  const v = frame({ title: meta.ar, back: 'lecture/' + encodeURIComponent(lectureId) + (seg ? '/' + seg : ''), nav: 'home' });
   v.append(loadingState());
   let lec, outs;
   try {
     lec = await getLecture(lectureId);
     if (lec.status !== 'ready') { go('lecture/' + encodeURIComponent(lectureId)); return; }
     outs = await getOutputs(lectureId);
-  } catch (e) { v.textContent = ''; v.append(errorState(e, () => screenOutput(lectureId, mode, partArg))); return; }
+  } catch (e) { v.textContent = ''; v.append(errorState(e, () => screenOutput(lectureId, mode, partArg, segArg))); return; }
+  const segs = lectureSegs(lec); if (!segs || WHOLE_MODES[mode] || !segs[seg - 1]) seg = 0;
+  const S0 = seg ? segs[seg - 1] : null;
   v.textContent = '';
-  v.append(h('div', { class: 'small muted', style: 'margin-bottom:8px' }, t('span', lec.title), ' • ', meta.desc));
+  v.append(h('div', { class: 'small muted', style: 'margin-bottom:8px' }, t('span', lec.title), S0 ? ' • ' + segName(S0) : '', ' • ', meta.desc));
   if (!S.aiKey) { v.append(errorState(new AppError('شغّل أستاذك أولًا، مرة واحدة فقط.', 'activate'))); LS.set('lecture.afterActivate', lec.id); return; }
   const blocked = modeBlocked(mode, lec.map, lec);
   if (blocked) { v.append(emptyState(meta.icon, 'هذه الطريقة لا تناسب هذه المحاضرة', blocked + '.')); return; }
   Ask.mount(lec, mode);
   if (meta.kind === 'lab') { await screenLab(v, lec, outs); return; }
-  const mine = outs.filter(o => o.mode === mode).sort((a, b) => a.part - b.part);
+  const mine = outs.filter(o => o.mode === mode && (o.seg || 0) === seg).sort((a, b) => a.part - b.part);
+  // A long lecture is studied part by part: the whole-lecture view of a part-based method gathers the parts.
+  if (segs && !seg && !mine.length && !WHOLE_MODES[mode]) {
+    if (mode === 'diagram' || mode === 'review') { v.append(segGather(lec, outs, segs, mode)); return; }
+    go('lecture/' + encodeURIComponent(lec.id)); toast('اختر الجزء الذي تدرسه أولًا.'); return;
+  }
+  const used = () => (S.outputs[lec.id] || []).filter(o => o.mode === mode).length; // the free trial counts every part together
+  const can = () => canGenerate(lec, used());
   const body = h('div'); v.append(body);
+  const jkey = Jobs.key(lec.id, mode, seg);
   const generate = async (part, opts = {}) => {
-    const pg = genProgress('نُعدّ «' + meta.ar + '»' + (opts.scopeLabel ? ' — ' + opts.scopeLabel : '') + '…', opts.scopePages && opts.scopePages.length ? 3 : (EXPECT[mode] || 8));
+    if (S0) { const own = opts.scopePages && opts.scopePages.length; opts = Object.assign({ seg, segPages: S0.pages }, opts, own ? {} : { scopePages: S0.pages, scopeLabel: segName(S0) }); }
+    const title = 'نُعدّ «' + meta.ar + '»' + (opts.scopeLabel ? ' — ' + opts.scopeLabel : '') + '…';
+    const expected = mode === 'matrix' ? EXPECT.matrix : opts.scopePages && opts.scopePages.length ? 3 : (EXPECT[mode] || 8);
+    const job = Jobs.start(jkey, title, (sink) => createOutput(lec, mode, part, opts, sink));
+    job.expected = expected;
+    return follow(job, () => generate(part, opts));
+  };
+  // Shows a job's progress on this screen, whether it started here or before the student left and came back.
+  const follow = async (job, retry) => {
+    const pg = genProgress(job.title, job.expected || EXPECT[mode] || 8);
     body.textContent = ''; body.append(pg.el);
     // Finished items appear while the rest is still being written.
     const preview = h('div', { class: 'preview', 'aria-live': 'polite' }); body.append(preview);
@@ -3298,7 +3600,7 @@ async function screenOutput(lectureId, mode, partArg) {
     const ctxP = { lang: 'en', reveal: false, onResult: (r) => { live.result = r; }, onRecall: () => { /* recorded after it is saved */ } };
     const paint = () => {
       live.timer = null; live.at = Date.now();
-      let r = null; try { const o = partialJson(live.text); r = o ? normalizeOutput(mode, o, lec.pageCount || 0, lec) : null; } catch (e) { r = null; }
+      let r = null; try { const o = partialJson(live.text); r = o && !(mode === 'teach' && o.score == null) ? normalizeOutput(mode, o, lec.pageCount || 0, lec) : null; } catch (e) { r = null; }
       const n = liveCount(mode, r); if (!n || n <= live.shown) return;
       live.shown = n;
       if (mode === 'reels') {
@@ -3314,50 +3616,74 @@ async function screenOutput(lectureId, mode, partArg) {
       preview.append(h('p', { class: 'small muted', style: 'margin:12px 0 8px' }, 'تظهر الأجزاء الجاهزة أولًا، ويكتمل الباقي وأنت تقرأ.'), renderOutput(mode, r, ctxP));
     };
     const onText = (text) => {
+      if (!body.isConnected) return;
       pg.update(text);
       if (!PROGRESSIVE[mode]) return;
       live.text = text;
       if (!live.timer) live.timer = setTimeout(paint, Math.max(0, 700 - (Date.now() - live.at)));
     };
+    job.sink = onText; if (job.text) onText(job.text);
     try {
-      const o = await createOutput(lec, mode, part, opts, onText);
-      clearTimeout(live.timer); mine.push(o);
+      const o = await job.promise;
+      clearTimeout(live.timer);
+      if (!body.isConnected) { softRefresh('#/lecture/' + encodeURIComponent(lec.id)); return o; } // saved; the student is elsewhere
+      if (!mine.includes(o)) mine.push(o);
       ctxP.onResult = (r) => recordResult(o, r); // answers given from now on are saved directly
       if (live.viewer) { live.viewer.add(arr(o.content.cards)); live.viewer.done(); }
       if (live.result) recordResult(o, live.result);
       const y = window.scrollY; show(o); if (live.shown) window.scrollTo(0, y);
       return o;
     }
-    catch (e) { clearTimeout(live.timer); if (live.viewer) live.viewer.done(); body.textContent = ''; body.append(errorState(e, () => generate(part, opts))); return null; }
+    catch (e) { clearTimeout(live.timer); if (live.viewer) live.viewer.done(); if (!body.isConnected) return null; body.textContent = ''; body.append(errorState(e, retry)); return null; }
   };
   const avoidFrom = () => mine.flatMap(o => { const c = o.content; return arr(c.cases || c.questions || c.sentences).map(x => (x.question || x.text || x.scenario || '').slice(0, 90)); });
 
   function show(out) {
     body.textContent = ''; Ask.out = out;
     if (meta.kind === 'chat' && !out.content.report) { body.append(counselChat(out, lec, () => show(out))); return; }
-    const parts = (S.outputs[lec.id] || []).filter(o => o.mode === mode).sort((a, b) => a.part - b.part);
-    if ((meta.kind !== 'static' || (mode === 'reels' && parts.length > 1)) && meta.kind !== 'calc' && parts.length) {
+    const parts = (S.outputs[lec.id] || []).filter(o => o.mode === mode && (o.seg || 0) === seg).sort((a, b) => a.part - b.part);
+    if ((meta.kind !== 'static' || ((mode === 'reels' || mode === 'matrix') && parts.length > 1)) && meta.kind !== 'calc' && parts.length) {
       body.append(h('div', { class: 'sets', role: 'group', 'aria-label': 'النتائج السابقة' }, parts.map(o => h('button', { type: 'button', 'aria-pressed': String(o.id === out.id), dir: 'auto', onclick: () => show(o) },
         partLabel(o) || ('المجموعة ' + o.part), o.lastTotal ? ' • ' + o.lastScore + '/' + o.lastTotal : (o.mode === 'teach' && o.content ? ' • ' + o.content.score + '/10' : '')))));
     }
-    if (out.content && out.content._lite) body.append(liteNote());
     const actions = h('div', { class: 'row', style: 'margin:12px 0' });
     const next = parts.length + 1;
     if (meta.kind === 'exercise') {
-      actions.append(canGenerate(lec, parts.length) ? h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => generate(next, { avoid: avoidFrom() }) }, icon('plus', 18), 'مجموعة جديدة')
+      actions.append(can() ? h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => generate(next, { avoid: avoidFrom() }) }, icon('plus', 18), 'مجموعة جديدة')
         : h('span', { class: 'small muted' }, 'جرّبت مجموعة. مجموعات أخرى مع الاشتراك.'));
     }
-    if (meta.kind === 'scoped') actions.append(canGenerate(lec, parts.length) ? h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => scopeForm() }, icon('plus', 18), 'بسّط جزءًا آخر') : h('span', { class: 'small muted' }, 'جرّبت التبسيط مرة. تبسيط أجزاء أخرى مع الاشتراك.'));
+    if (meta.kind === 'scoped') actions.append(can() ? h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => scopeForm() }, icon('plus', 18), 'بسّط جزءًا آخر') : h('span', { class: 'small muted' }, 'جرّبت التبسيط مرة. تبسيط أجزاء أخرى مع الاشتراك.'));
     if (meta.kind === 'session') actions.append(h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => teachForm() }, icon('plus', 18), 'جلسة جديدة'));
     if (mode === 'reels') {
-      const cited = [...pagesIn(out.content)]; const left = uncoveredPages(lec, parts);
+      const cited = [...pagesIn(out.content)]; const left = uncoveredPages(lec, parts, S0 ? S0.pages : null);
       body.append(h('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'تغطي هذه المجموعة الصفحات: ' + (cited.length ? rangesLabel(cited) : '—') + '.',
-        left.length ? ' صفحات فيها محتوى لم تُغطَّ بعد: ' + rangesLabel(left) + '.' : ' غطّت مجموعاتك كل صفحات المحاضرة التي فيها محتوى.'));
-      if (left.length) actions.append(canGenerate(lec, parts.length)
+        left.length ? ' صفحات فيها محتوى لم تُغطَّ بعد: ' + rangesLabel(left) + '.' : S0 ? ' غطّت مجموعاتك كل صفحات هذا الجزء التي فيها محتوى.' : ' غطّت مجموعاتك كل صفحات المحاضرة التي فيها محتوى.'));
+      if (left.length) actions.append(can()
         ? h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => generate(next, { scopePages: left.slice(0, 30), scopeLabel: 'الصفحات الباقية', avoid: parts.flatMap(o => arr(o.content.cards).map(c => (c.hook || c.question || '').slice(0, 90))) }) }, icon('plus', 18), 'أكمل الصفحات الباقية')
         : h('span', { class: 'small muted' }, 'إكمال الصفحات الباقية مع الاشتراك.'));
     }
-    if (meta.kind === 'chat') actions.append(canGenerate(lec, parts.length) ? h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => generate(next, {}) }, icon('plus', 18), 'جلسة جديدة') : h('span', { class: 'small muted' }, 'جرّبت جلسة. جلسات أخرى مع الاشتراك.'));
+    if (meta.kind === 'chat') actions.append(can() ? h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => generate(next, {}) }, icon('plus', 18), 'جلسة جديدة') : h('span', { class: 'small muted' }, 'جرّبت جلسة. جلسات أخرى مع الاشتراك.'));
+    if (mode === 'matrix') {
+      const pairs = lecturePairs(lec);
+      if (pairs && pairs.length) {
+        const done = pairsDone(parts); const nOpts = matrixOpts(lec, pairs, done);
+        const where = new Map(); parts.forEach(o => arr(o.content && o.content.pairs).forEach(k => where.set(k, o)));
+        const shown = pairs.filter(x => done.has(pairKey(x))).length;
+        body.append(h('details', { class: 'card flat pairs', open: pairs.length <= 8 },
+          h('summary', null, 'في محاضرتك ' + plural(pairs.length, 'زوج متشابه واحد', 'زوجان متشابهان', 'أزواج متشابهة', 'زوجًا متشابهًا') + (shown < pairs.length ? '، عُرض منها ' + shown : '، وكلها معروضة')),
+          h('ol', { class: 'pairlist', dir: 'ltr' }, pairs.map(x => { const o = where.get(pairKey(x)); const name = x.items.join(' ↔ ');
+            return h('li', null, o ? h('button', { class: 'pl', type: 'button', dir: 'ltr', 'aria-current': o.id === out.id ? 'true' : null, onclick: () => show(o) }, name) : h('span', { dir: 'ltr' }, name),
+              o ? null : [' ', h('span', { class: 'chip', dir: 'rtl' }, 'لم يُعرض بعد')], x.why ? h('div', { class: 'xs muted' }, x.why) : null); }))));
+        if (nOpts) actions.append(can()
+          ? h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => generate(next, nOpts) }, icon('plus', 18), 'اعرض الأزواج التالية')
+          : h('span', { class: 'small muted' }, 'جرّبت أول الأزواج. بقيتها مع الاشتراك.'));
+      } else if (!pairs && can()) {
+        actions.append(h('button', { class: 'btn btn-soft btn-sm', type: 'button', async onclick() {
+          const ps = await pairsStep(); if (!ps) return;
+          const nO = matrixOpts(lec, ps, pairsDone(parts)); if (nO) await generate(next, nO); else show(out);
+        } }, icon('plus', 18), 'اعرض كل الأزواج المتشابهة في المحاضرة'));
+      }
+    }
     if (meta.kind === 'custom') body.append(askBox(parts.length));
     let lang = 'en';
     const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'لغة العرض' });
@@ -3388,7 +3714,7 @@ async function screenOutput(lectureId, mode, partArg) {
   }
 
   function askBox(n) {
-    if (!canGenerate(lec, n)) return h('div', { class: 'card stack askbox', style: 'margin-bottom:12px' }, h('b', null, 'ما الذي لا يُحفظ معك؟'),
+    if (!can()) return h('div', { class: 'card stack askbox', style: 'margin-bottom:12px' }, h('b', null, 'ما الذي لا يُحفظ معك؟'),
       h('p', { class: 'small muted', style: 'margin:0' }, 'هنا تطلب طريقة حفظ لمعلومة تختارها أنت. جرّبت هذه الطريقة في التجربة المجانية، والطلبات الجديدة مع الاشتراك.'),
       h('button', { class: 'btn btn-soft btn-sm', type: 'button', style: 'align-self:flex-start', onclick: () => go('subscribe') }, icon('spark', 18), 'اعرض الباقات'));
     const ta = h('textarea', { class: 'input', id: 'askm', dir: 'auto', rows: '3', style: 'min-height:84px', placeholder: 'اكتب المعلومة التي لا تُحفظ معك، أو اتركها فارغة واكتب رقم صفحتها' });
@@ -3396,7 +3722,7 @@ async function screenOutput(lectureId, mode, partArg) {
     const err = h('div', { role: 'alert' });
     const go2 = h('button', { class: 'btn btn-primary', type: 'button', async onclick() {
       err.textContent = '';
-      if (!canGenerate(lec, n)) { toast('جرّبت هذه الطريقة مرة. طلبات أخرى مع الاشتراك.', true); return; }
+      if (!can()) { toast('جرّبت هذه الطريقة مرة. طلبات أخرى مع الاشتراك.', true); return; }
       const txt = ta.value.trim(); const N = lec.pageCount || (lec.text || []).length || 1;
       let scopePages = [];
       const pv = toWestern(pg.value).replace(/\s+/g, '');
@@ -3415,12 +3741,13 @@ async function screenOutput(lectureId, mode, partArg) {
 
   function scopeForm() {
     body.textContent = '';
-    if (!canGenerate(lec, mine.length)) { body.append(lockedState('جرّبت التبسيط مرة. تبسيط أجزاء أخرى مع الاشتراك.')); return; }
+    if (!can()) { body.append(lockedState('جرّبت التبسيط مرة. تبسيط أجزاء أخرى مع الاشتراك.')); return; }
     const N = lec.pageCount || (lec.text || []).length || 1;
     const secs = lec.map ? lec.map.sections : [];
     const secSel = h('select', { class: 'input', id: 'ssec', dir: 'auto' }, secs.map((s, i) => h('option', { value: String(i) }, s.title + (s.pages.length ? ' (' + pagesLabel(s.pages) + ')' : ''))));
-    const from = h('input', { class: 'input', id: 'pfrom', type: 'number', inputmode: 'numeric', min: '1', max: String(N), value: '1' });
-    const to = h('input', { class: 'input', id: 'pto', type: 'number', inputmode: 'numeric', min: '1', max: String(N), value: String(Math.min(N, 2)) });
+    const f0 = S0 ? S0.from : 1;
+    const from = h('input', { class: 'input', id: 'pfrom', type: 'number', inputmode: 'numeric', min: '1', max: String(N), value: String(f0) });
+    const to = h('input', { class: 'input', id: 'pto', type: 'number', inputmode: 'numeric', min: '1', max: String(N), value: String(Math.min(S0 ? S0.to : N, f0 + 1)) });
     const secField = h('div', { class: 'field', hidden: true }, h('label', { for: 'ssec' }, 'القسم'), secSel);
     const pageField = h('div', { class: 'stack', hidden: true },
       h('div', { class: 'modes' }, h('div', { class: 'field' }, h('label', { for: 'pfrom' }, 'من صفحة'), from), h('div', { class: 'field' }, h('label', { for: 'pto' }, 'إلى صفحة'), to)),
@@ -3428,7 +3755,7 @@ async function screenOutput(lectureId, mode, partArg) {
     const err = h('div', { role: 'alert' });
     const opt = (val, label) => h('label', null, h('input', { type: 'radio', name: 'scp', value: val, checked: val === 'all', onchange() { secField.hidden = val !== 'section'; pageField.hidden = val !== 'pages'; } }), label);
     const form = h('div', { class: 'card stack' }, h('h3', { style: 'margin:0' }, 'ماذا تريد أن نبسّط؟'),
-      h('div', { class: 'choice', style: 'flex-direction:column' }, opt('all', 'المحاضرة كلها'), secs.length ? opt('section', 'قسم معيّن') : null, opt('pages', 'صفحة أو سلايد بعينها')),
+      h('div', { class: 'choice', style: 'flex-direction:column' }, opt('all', S0 ? 'هذا الجزء كله' : 'المحاضرة كلها'), secs.length && !S0 ? opt('section', 'قسم معيّن') : null, opt('pages', 'صفحة أو سلايد بعينها')),
       secs.length ? null : h('p', { class: 'xs muted', style: 'margin:0' }, 'اختيار القسم يظهر بعد أن نتعرّف على أقسام المحاضرة.'),
       secField, pageField, err,
       h('button', { class: 'btn btn-primary btn-block', type: 'button', async onclick() {
@@ -3450,7 +3777,7 @@ async function screenOutput(lectureId, mode, partArg) {
 
   function teachForm() {
     body.textContent = '';
-    if (!canGenerate(lec, mine.length)) { body.append(lockedState('جرّبت جلسة. جلسات أخرى مع الاشتراك.')); return; }
+    if (!can()) { body.append(lockedState('جرّبت جلسة. جلسات أخرى مع الاشتراك.')); return; }
     const N = lec.pageCount || (lec.text || []).length || 1;
     const from = h('input', { class: 'input', id: 'tfrom', type: 'number', inputmode: 'numeric', min: '1', max: String(N), value: '1' });
     const to = h('input', { class: 'input', id: 'tto', type: 'number', inputmode: 'numeric', min: '1', max: String(N), value: String(Math.min(N, 2)) });
@@ -3486,12 +3813,36 @@ async function screenOutput(lectureId, mode, partArg) {
     body.append(form);
   }
 
+  // Step 1 of the matrix: every confusable pair in the lecture, found once and kept on the lecture.
+  async function pairsStep(force) {
+    const known = force ? null : lecturePairs(lec); if (known) return known;
+    const pk = Jobs.key(lec.id, 'pairs', 0);
+    const job = Jobs.get(pk) || Jobs.start(pk, 'نبحث في محاضرتك عن كل زوج متشابه…', (sink) => findPairs(lec, sink));
+    const pg = genProgress(job.title, 12);
+    body.textContent = ''; body.append(pg.el);
+    job.sink = (tx) => pg.update(tx); if (job.text) pg.update(job.text);
+    try { const ps = await job.promise; if (!body.isConnected) return null; body.textContent = ''; return ps; }
+    catch (e) { if (!body.isConnected) return null; body.textContent = ''; body.append(errorState(e, () => screenOutput(lectureId, mode, partArg, segArg))); return null; }
+  }
+  const running = Jobs.get(jkey);
+  if (running && !partArg) { await follow(running, () => screenOutput(lectureId, mode, partArg, segArg)); return; }
   const want = partArg ? mine.find(o => String(o.part) === String(partArg)) : null;
   if (want) return show(want);
+  async function startMatrix(force) {
+    if (!can()) { body.append(lockedState()); return; }
+    const ps = await pairsStep(force); if (!ps) return;
+    if (!ps.length) {
+      body.append(emptyState(meta.icon, 'لم نجد في محاضرتك عناصر يختلط بعضها ببعض', 'هذه الطريقة تبني جداول لما يتشابه في المحاضرة، ولم نجد فيها ما يحتاج ذلك.',
+        h('button', { class: 'btn btn-soft', type: 'button', onclick() { body.textContent = ''; startMatrix(true); } }, icon('refresh', 18), 'ابحث مرة أخرى')));
+      return;
+    }
+    await generate(1, matrixOpts(lec, ps, new Set()));
+  }
+  if (mode === 'matrix' && !mine.length) { await startMatrix(false); return; }
   if (meta.kind === 'session') { if (mine.length) show(mine[mine.length - 1]); else teachForm(); return; }
   if (mine.length) return show(mine[mine.length - 1]);
-  if (!canGenerate(lec, 0)) { body.append(lockedState()); return; }
-  if (meta.kind === 'scoped') { scopeForm(); return; }
+  if (!can()) { body.append(lockedState()); return; }
+  if (meta.kind === 'scoped' && !S0) { scopeForm(); return; } // inside a part, the part itself is the scope
   await generate(1, {});
 }
 
@@ -3499,7 +3850,8 @@ async function screenOutput(lectureId, mode, partArg) {
 function printLecture(lec, outs) {
   const root = $('#print-root'); root.textContent = '';
   root.append(h('div', { class: 'row', style: 'margin-bottom:12px' }, logo(44), h('div', null, t('h2', lec.title || lec.fileName), h('div', { class: 'small muted' }, [lec.subject, lec.pageCount ? P_PAGES(lec.pageCount) : '', fmtDate(lec.createdAt)].filter(Boolean).join(' • ')))));
-  const sorted = [...outs].filter(o => MODES[o.mode]).sort((a, b) => a.createdAt - b.createdAt);
+  const segKey = (o) => o.seg || 1e6; // a long lecture prints part by part, then what covers the whole lecture
+  const sorted = [...outs].filter(o => MODES[o.mode]).sort((a, b) => (segKey(a) - segKey(b)) || (a.createdAt - b.createdAt));
   if (!sorted.length) root.append(h('p', null, 'لا توجد نتائج محفوظة لهذه المحاضرة بعد.'));
   sorted.forEach((o, i) => {
     const sec = h('section', { class: i ? 'pbreak' : '' });
@@ -4038,7 +4390,7 @@ function labView(R, lec, out) {
     if (tab === 'family') stage.append(familyView(R, list));
   };
   draw();
-  return h('div', null, ex._lite ? liteNote() : null, h('p', { class: 'small muted' }, 'من محاضرتك: ' + P_STRUCT(list.length) + ' تأكدنا منها بقراءتين متطابقتين.' + (failed ? ' و' + P_STRUCT(failed) + ' لم نتأكد منها فلم نعرضها.' : '')), tabs, picker, stage);
+  return h('div', null, h('p', { class: 'small muted' }, 'من محاضرتك: ' + P_STRUCT(list.length) + ' تأكدنا منها بقراءتين متطابقتين.' + (failed ? ' و' + P_STRUCT(failed) + ' لم نتأكد منها فلم نعرضها.' : '')), tabs, picker, stage);
 }
 function learnView(R, lec, s, info) {
   const m = R.get_mol(s.smiles); const groups = groupsOf(R, m); m.delete();
@@ -4172,39 +4524,75 @@ function examGround(items, lecs, minLectures) {
   }
   return out;
 }
-async function aiExamNight(lecs, hours, weak) {
+/* v2.0: the plan is worked out on the phone from the student's own record (no AI call), the review pages are the ones he
+   already made, questions are per part, and one AI call writes only what needs several lectures together. */
+const unitKey = (u) => u.lectureId + ':' + (u.seg || 0);
+const unitName = (u) => u.title + (u.name ? ' — ' + u.name : '');
+// Every part of every exam lecture (a short lecture is one part), with what the student did in it and where he went wrong.
+function examUnits(lecs, outsBy, atts) {
+  const units = [];
+  for (const l of lecs) {
+    const segs = lectureSegs(l); const outs = (outsBy[l.id] || []).filter(o => MODES[o.mode]); const texts = l.text || [];
+    const list = segs ? segs.map(sg => ({ seg: sg.n, pages: sg.pages, name: segName(sg) })) : [{ seg: 0, pages: null, name: '' }];
+    const la = atts.filter(a => a.lectureId === l.id && a.mode !== 'exam');
+    for (const u of list) {
+      const inU = (p) => !u.pages || u.pages.includes(p);
+      const mine = segs ? outs.filter(o => (o.seg || 0) === u.seg) : outs;
+      const ids = new Set(mine.map(o => o.id));
+      let wrong = 0, got = 0, total = 0;
+      for (const a of la) {
+        const own = ids.has(a.outputId);
+        if (own || !segs) { got += a.score || 0; total += a.total || 0; }
+        wrong += arr(a.wrongPoints).filter(w => w && (w.page ? inU(w.page) : own || !segs)).length;
+      }
+      const pages = u.pages || texts.map((_, i) => i + 1);
+      units.push({ lectureId: l.id, title: l.title || l.fileName, seg: u.seg, name: u.name, studied: mine.length > 0, wrong, ratio: total ? got / total : null, chars: pages.reduce((n, p) => n + normTxt(texts[p - 1] || '').length, 0) });
+    }
+  }
+  return units;
+}
+// Weak parts first, then parts not studied yet, then a quick pass over what he knows. What does not fit waits in "if time is left".
+function examPlan(units, hours, nLecs, done) {
+  const reserve = { link: nLecs > 1 ? 15 : 0, last: 10 };
+  const avail = Math.max(0, Math.round(hours * 60) - reserve.link - reserve.last);
+  const est = (u) => Math.max(15, Math.min(60, Math.round(u.chars / 250)));
+  const todo = units.filter(u => !done.has(unitKey(u))).map(u => {
+    const kind = !u.studied ? 'learn' : (u.wrong >= 2 || (u.ratio != null && u.ratio < 0.7)) ? 'fix' : 'review';
+    const want = kind === 'learn' ? est(u) : kind === 'fix' ? Math.round(est(u) * 0.6) + Math.min(15, u.wrong * 2) : Math.max(8, Math.round(est(u) * 0.3));
+    return Object.assign({}, u, { kind, want, min: kind === 'learn' ? 15 : kind === 'fix' ? 12 : 6 });
+  });
+  const rank = { fix: 0, learn: 1, review: 2 };
+  todo.sort((a, b) => (rank[a.kind] - rank[b.kind]) || (a.kind === 'fix' ? b.wrong - a.wrong : 0));
+  const keep = todo.slice(); const spare = [];
+  const sum = (xs, k) => xs.reduce((n, u) => n + u[k], 0);
+  while (keep.length > 1 && sum(keep, 'min') > avail) spare.unshift(keep.pop());
+  const lo = sum(keep, 'min'), hi = sum(keep, 'want');
+  keep.forEach(u => { const m = hi <= avail ? u.want : u.min + Math.floor((u.want - u.min) * Math.max(0, avail - lo) / Math.max(1, hi - lo)); u.minutes = Math.max(5, Math.round(m / 5) * 5); });
+  const slim = (u) => ({ lectureId: u.lectureId, title: u.title, seg: u.seg, name: u.name, kind: u.kind, minutes: u.minutes || 0, wrong: u.wrong, ratio: u.ratio });
+  return { units: keep.map(slim), spare: spare.map(slim), reserve, free: Math.max(0, avail - sum(keep, 'minutes')), hours, at: Date.now() };
+}
+function examRecord(lecs, units) {
+  return lecs.map((l, i) => { const us = units.filter(u => u.lectureId === l.id); const w = us.reduce((n, u) => n + u.wrong, 0);
+    const weak = us.filter(u => u.studied && u.wrong >= 2).map(u => u.name || 'the whole lecture');
+    return `L${i + 1}: ${w ? w + ' wrong answers before' + (weak.length ? ' (weak: ' + weak.join('; ') + ')' : '') : 'no mistakes recorded'}${us.some(u => u.studied) ? '' : ', not studied in the app yet'}`; }).join('\n');
+}
+// The one AI call of exam night: what joins the lectures together, and the last points to read.
+async function aiExamLinks(lecs, record) {
   const sys = systemFor('exam', { map: { discipline: lecs[0].map && lecs[0].map.discipline }, title: 'exam of ' + lecs.length + ' lectures' });
-  const block = examBlocks(lecs);
-  const studied = lecs.map((l, i) => `L${i + 1}: ${weak[l.id] ? weak[l.id].wrong + ' wrong answers before, weak sections: ' + weak[l.id].sections.join('; ') : 'no mistakes recorded'}${weak[l.id] && weak[l.id].opened ? '' : ', not studied in the app yet'}`).join('\n');
-  const promptA = `The student has an exam tomorrow on these ${lecs.length} lectures and ${hours} hours left to study. Using ONLY the fact banks below:
-"plan": {"order":[{"lectureId": the lecture label like "L1","minutes":int,"focus":[2-4 short topics to master],"skim":[1-3 topics to read quickly]}],"advice": one sentence}. Order the lectures by priority; prefer the student's weak lectures and lectures not studied yet; total minutes must not exceed ${Math.round(hours * 60)}.
-"map": {"lectures":[{"lectureId":"L1","top":[3-5 most important points, each {"text","facts"}]}],"links":[2-5 connections between different lectures, each {"text","facts"} citing facts from at least two lectures]}.
-"last": {"points":[exactly 20 short must-remember points across all lectures, each {"text" (max 15 words),"facts"}]}.
-Every "facts" list holds fact IDs exactly as written, like "L2-F14".
-STUDENT RECORD:\n${studied}\n\nFACT BANKS:\n${block}`;
-  const schemaA = obj({ plan: SCHEMAS.examPlan, map: SCHEMAS.examMap, last: SCHEMAS.examLast });
-  const A = await AIX.call({ parts: [{ text: promptA }], system: sys, schema: schemaA, timeout: 200000 });
-  const promptB = `Write exam questions from these lectures using ONLY the fact banks below. "mixed": 12 multiple-choice questions mixing all lectures, more from the student's weak lectures; "link": 4-6 multiple-choice questions that can only be answered by combining facts from TWO different lectures. Each question: "question", "options" (4), "answer" (0-3), "analysis" (4 strings), "golden" (one-sentence rule), "facts" (fact IDs like "L1-F3"; a link question cites facts from two lectures). ${RULES.mcq}
-STUDENT RECORD:\n${studied}\n\nFACT BANKS:\n${block}`;
-  const schemaB = obj({ mixed: list(obj(Object.assign({ facts: sList }, MCQ))), link: list(obj(Object.assign({ facts: sList }, MCQ))) });
-  const B = await AIX.call({ parts: [{ text: promptB }], system: sys, schema: schemaB, timeout: 200000 });
-  const label = (k) => { const m = /^L(\d+)$/.exec(str(k).toUpperCase()); return m && lecs[Number(m[1]) - 1] ? lecs[Number(m[1]) - 1] : null; };
-  const order = arr(A.plan && A.plan.order).map(o => ({ lec: label(o.lectureId), minutes: Math.max(10, Math.round(Number(o.minutes) || 0)), focus: strs(o.focus).slice(0, 4), skim: strs(o.skim).slice(0, 3) })).filter(o => o.lec);
-  const total = order.reduce((n, o) => n + o.minutes, 0), cap = Math.round(hours * 60);
-  if (total > cap) order.forEach(o => { o.minutes = Math.max(10, Math.round(o.minutes * cap / total)); });
-  const plan = { order: order.map(o => ({ lectureId: o.lec.id, title: o.lec.title || o.lec.fileName, minutes: o.minutes, focus: o.focus, skim: o.skim })), advice: str(A.plan && A.plan.advice) };
-  const mapLecs = arr(A.map && A.map.lectures).map(x => ({ lec: label(x.lectureId), top: examGround(arr(x.top).filter(p => str(p && p.text)).map(p => ({ text: str(p.text), facts: strs(p.facts) })), lecs, 1) })).filter(x => x.lec && x.top.length).map(x => ({ lectureId: x.lec.id, title: x.lec.title || x.lec.fileName, top: x.top }));
-  const links = examGround(arr(A.map && A.map.links).filter(p => str(p && p.text)).map(p => ({ text: str(p.text), facts: strs(p.facts) })), lecs, 2);
-  const last = examGround(arr(A.last && A.last.points).filter(p => str(p && p.text)).map(p => ({ text: str(p.text), facts: strs(p.facts) })), lecs, 1).slice(0, 20);
+  const prompt = `The student has an exam on these ${lecs.length} lectures. Using ONLY the fact banks below:
+"threads": 2-5 connections between different lectures, each {"text" (max 25 words),"facts"} citing facts from at least two lectures.
+"link": 6 multiple-choice questions that can only be answered by combining facts from TWO different lectures, more from the student's weak lectures. Each: "question", "options" (4), "answer" (0-3), "analysis" (4 strings), "golden" (one-sentence rule), "facts" (fact IDs from two lectures).
+"last": 12 short must-remember points across all lectures, each {"text" (max 15 words),"facts"}; prefer what the student got wrong.
+Every "facts" list holds fact IDs exactly as written, like "L2-F14". ${RULES.mcq}
+STUDENT RECORD:\n${record}\n\nFACT BANKS:\n${examBlocks(lecs)}`;
+  const pt = obj({ text: T.s, facts: sList });
+  const o = await AIX.call({ parts: [{ text: prompt }], system: sys, schema: obj({ threads: list(pt), link: list(obj(Object.assign({ facts: sList }, MCQ))), last: list(pt) }), timeout: 200000 });
+  const pts = (xs, n) => examGround(arr(xs).filter(p => str(p && p.text)).map(p => ({ text: str(p.text), facts: strs(p.facts) })), lecs, n);
   const toQ = (q) => mcqOk(q) ? { type: 'mcq', question: str(q.question), options: strs(q.options), answer: q.answer, analysis: strs(q.analysis), golden: str(q.golden), facts: strs(q.facts) } : null;
-  let mixed = examGround(arr(B.mixed).map(toQ).filter(Boolean), lecs, 1);
-  let link = examGround(arr(B.link).map(toQ).filter(Boolean), lecs, 2);
+  let link = examGround(arr(o.link).map(toQ).filter(Boolean), lecs, 2);
   const bank = { facts: lecs.flatMap((l, i) => l.facts.map(f => Object.assign({}, f, { id: 'L' + (i + 1) + '-' + f.id }))) };
-  const asQ = (x) => ({ question: x.question, options: x.options, answer: x.answer, facts: x.facts, evidence: x.evidence });
-  try { mixed = await aiCheck(mixed, bank, asQ); } catch (e) { mixed = []; }
-  try { link = link.length ? await aiCheck(link, bank, asQ) : link; } catch (e) { link = []; }
-  if (!plan.order.length && !mixed.length) throw new AppError('لم تكتمل ليلة الامتحان هذه المرة. أعد المحاولة.');
-  return { plan, map: { lectures: mapLecs, links }, mixed, link, last };
+  try { link = link.length ? await aiCheck(link, bank, (x) => ({ question: x.question, options: x.options, answer: x.answer, facts: x.facts, evidence: x.evidence })) : link; } catch (e) { link = []; }
+  return { threads: pts(o.threads, 2), link, last: pts(o.last, 1).slice(0, 12) };
 }
 async function screenExam(examId) {
   const v = frame({ title: 'ليلة الامتحان', back: examId ? 'exam' : 'home', nav: 'home' });
@@ -4217,9 +4605,15 @@ async function screenExam(examId) {
     const ex = exams.find(x => x.id === examId); if (!ex) { v.append(emptyState('moon', 'لم أجد ليلة الامتحان هذه', null)); return; }
     let c; try { c = JSON.parse(ex.contentJson); } catch (e) { c = null; }
     if (!c) { v.append(errorState(new AppError('تعذّر فتح هذه النتيجة.'))); return; }
-    v.append(examView(ex, c)); return;
+    if (c.v !== 2) { v.append(examViewV1(ex, c)); return; } // a night prepared before v2.0
+    const elecs = arr(ex.lectureIds).map(id => lecs.find(l => l.id === id)).filter(Boolean);
+    v.append(loadingState());
+    const outsBy = {}; let atts = [];
+    try { await Promise.all(elecs.map(async l => { outsBy[l.id] = await getOutputs(l.id).catch(() => []); })); atts = await getAttempts().catch(() => []); }
+    catch (e) { v.textContent = ''; v.append(errorState(e, () => screenExam(examId))); return; }
+    v.textContent = ''; v.append(examView(ex, c, elecs, outsBy, atts)); return;
   }
-  v.append(h('p', { class: 'muted' }, 'اختر محاضرات امتحانك وكم ساعة بقيت، ونجهّز لك ليلة كاملة من محاضراتك أنت.'));
+  v.append(h('p', { class: 'muted' }, 'اختر محاضرات امتحانك وكم ساعة بقيت. نرتّب لك الليلة من أخطائك وما لم تدرسه بعد، جزءًا جزءًا.'));
   if (lecs.length < 2) { v.append(emptyState('moon', 'تحتاج محاضرتين على الأقل', 'ارفع محاضرات امتحانك أولًا، ثم ارجع هنا.', h('button', { class: 'btn btn-primary', type: 'button', onclick: () => go('upload') }, icon('upload', 20), 'ارفع محاضرة'))); }
   else {
     const err = h('div', { role: 'alert' });
@@ -4241,16 +4635,22 @@ async function screenExam(examId) {
       const st = h('div', { class: 'card stack', role: 'status' }); form.replaceWith(st);
       const say = (m) => { st.textContent = ''; st.append(loadingState(m)); };
       try {
-        for (let i = 0; i < chosen.length; i++) { if (!hasBank(chosen[i])) { say('نقرأ المحاضرة ' + (i + 1) + ' من ' + chosen.length + ' ونرقّم حقائقها، مرة واحدة فقط…'); await ensureFacts(chosen[i], true); } }
+        for (let i = 0; i < chosen.length; i++) { if (!hasBank(chosen[i])) { say('نقرأ المحاضرة ' + (i + 1) + ' من ' + chosen.length + ' ونرقّم حقائقها، مرة واحدة فقط…'); await ensureFacts(chosen[i], true).catch(() => null); } }
+        say('نرتّب ليلتك من سجلّك…');
+        const outsBy = {}; await Promise.all(chosen.map(async l => { outsBy[l.id] = await getOutputs(l.id).catch(() => []); }));
+        const atts = await getAttempts().catch(() => []);
+        const units = examUnits(chosen, outsBy, atts);
+        const c = { v: 2, plan: examPlan(units, hrs, chosen.length, new Set()), threads: [], link: null, last: [] };
+        // The plan is ready without the AI; only the questions that join the lectures need it, and a failure there can be retried in its tab.
         const usable = chosen.filter(hasBank);
-        if (usable.length < 2) throw new AppError('لم نستطع تجهيز محاضرتين على الأقل. أعد المحاولة.');
-        say('نرتّب خطتك ونكتب أسئلة تجمع المحاضرات…');
-        const weak = {};
-        const [atts, allOuts] = await Promise.all([getAttempts().catch(() => []), Promise.all(usable.map(l => getOutputs(l.id).catch(() => [])))]);
-        usable.forEach((l, i) => { const w = atts.filter(a => a.lectureId === l.id); weak[l.id] = { wrong: w.reduce((n, a) => n + Math.max(0, (a.total || 0) - (a.score || 0)), 0), sections: [...new Set(w.flatMap(a => arr(a.wrongPoints).map(p => p.section)).filter(Boolean))].slice(0, 5), opened: allOuts[i].length > 0 }; });
-        const t0 = Date.now(); const c = await aiExamNight(usable, hrs, weak); if (AIX.liteAt >= t0) c._lite = true;
+        if (usable.length >= 2) {
+          say('نكتب أسئلة تربط بين محاضراتك…');
+          const t0 = Date.now();
+          try { Object.assign(c, await aiExamLinks(usable, examRecord(usable, units)), { linkIds: usable.map(l => l.id) }); if (AIX.liteAt >= t0) c._lite = true; }
+          catch (e) { c.link = null; }
+        }
         const id = Date.now().toString(36) + rid(6);
-        const doc = { ownerUid: S.user.uid, title: usable.map(l => l.title || l.fileName).join(' + ').slice(0, 140), lectureIds: usable.map(l => l.id), hours: hrs, contentJson: JSON.stringify(c), createdAt: Date.now() };
+        const doc = { ownerUid: S.user.uid, title: chosen.map(l => l.title || l.fileName).join(' + ').slice(0, 140), lectureIds: chosen.map(l => l.id), hours: hrs, done: [], contentJson: JSON.stringify(c), createdAt: Date.now() };
         saved(await Store.set('exams', id, doc));
         go('exam/' + id);
       } catch (e) { st.textContent = ''; st.append(errorState(e, () => screenExam())); }
@@ -4260,7 +4660,96 @@ async function screenExam(examId) {
     v.append(h('h2', null, 'ليالٍ سابقة'), h('div', { class: 'stack' }, exams.map(x => h('a', { class: 'card feature', href: '#/exam/' + encodeURIComponent(x.id) }, h('span', { class: 'mi' }, icon('moon', 22)), h('span', { class: 'meta' }, t('b', x.title), h('span', { class: 'small muted' }, fmtDate(x.createdAt) + ' • ' + x.hours + ' ساعات')), h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('back', 20))))));
   }
 }
-function examView(ex, c) {
+function examView(ex, c, elecs, outsBy, atts) {
+  const tabsDef = [['plan', 'الخطة'], ['pages', 'صفحات المراجعة'], ['qs', 'أسئلة الأجزاء']].concat(elecs.length > 1 ? [['link', 'أسئلة الربط']] : []).concat([['last', 'آخر 10 دقائق']]);
+  let cur = 'plan'; const tabs = h('div', { class: 'tabs scrolltabs', role: 'group', 'aria-label': 'أقسام ليلة الامتحان' }); const body = h('div', { style: 'margin-top:12px' });
+  const done = new Set(arr(ex.done));
+  const save = (upd) => Store.set('exams', ex.id, upd, { merge: true }).then(saved).catch(e => toast(e instanceof AppError ? e.message : 'تعذّر الحفظ.', true));
+  const unitOuts = (u, mode) => (outsBy[u.lectureId] || []).filter(o => o.mode === mode && (o.seg || 0) === (u.seg || 0)).sort((a, b) => b.createdAt - a.createdAt);
+  const go2 = (u, mode) => '#/' + outPath(u.lectureId, mode, u.seg || 0);
+  const allUnits = () => { const inPlan = c.plan.units.concat(c.plan.spare); const seen = new Set(inPlan.map(unitKey)); // parts he finished tonight stay listed, after the plan
+    return inPlan.concat(examUnits(elecs, outsBy, atts).filter(u => !seen.has(unitKey(u)))); };
+  const KIND = { fix: ['صحّح أخطاءك', 'red'], learn: ['لم تدرسه بعد', 'amber'], review: ['مراجعة سريعة', 'gray'] };
+  const why = (u) => u.kind === 'fix' ? (u.wrong ? 'أخطأت فيه ' + plural(u.wrong, 'مرة واحدة', 'مرتين', 'مرات', 'مرة') : 'نتيجتك فيه ' + Math.round((u.ratio || 0) * 100) + '%') : u.kind === 'learn' ? 'لم تفتح فيه أي طريقة بعد' : 'درسته ولم تخطئ فيه كثيرًا';
+  const STEPS = { learn: [['reels', 'ابدأ بالريلز'], ['review', 'صفحة المراجعة']], fix: [['review', 'صفحة المراجعة'], ['ladder', 'اختبرني فيه']], review: [['review', 'صفحة المراجعة']] };
+  const replan = (hrs) => {
+    c.plan = examPlan(examUnits(elecs, outsBy, atts), hrs, elecs.length, done);
+    save({ contentJson: JSON.stringify(c), hours: hrs }); ex.hours = hrs; draw();
+  };
+  function planTab() {
+    const hrs = h('input', { class: 'input', id: 'exh2', type: 'number', inputmode: 'numeric', min: '1', max: '24', value: String(c.plan.hours || ex.hours || 4), style: 'width:84px' });
+    body.append(h('div', { class: 'card stack' },
+      h('p', { class: 'small', style: 'margin:0' }, 'رتّبنا ليلتك من سجلّك: ما أخطأت فيه أولًا، ثم ما لم تدرسه بعد، ثم مراجعة سريعة لما تعرفه. اضغط «أنهيته» بعد كل جزء.'),
+      h('div', { class: 'row', style: 'gap:8px' }, h('span', { class: 'row', style: 'flex-wrap:nowrap;gap:8px' }, h('label', { for: 'exh2', class: 'small', style: 'white-space:nowrap' }, 'بقي لي'), hrs, h('span', { class: 'small' }, 'ساعات')),
+        h('button', { class: 'btn btn-soft btn-sm', type: 'button', style: 'white-space:nowrap', onclick() { const n = Math.round(Number(toWestern(hrs.value))); if (!(n >= 1 && n <= 24)) { toast('اكتب عدد ساعات بين 1 و24.', true); return; } replan(n); } }, icon('refresh', 18), 'أعد الترتيب'))));
+    if (done.size) body.append(h('p', { class: 'small muted' }, 'أنهيت ' + plural(done.size, 'جزءًا واحدًا', 'جزأين', 'أجزاء', 'جزءًا') + ' الليلة. «أعد الترتيب» يوزّع الوقت الباقي على ما لم تنهه.'));
+    const row = (u, i) => { const k = KIND[u.kind] || KIND.review; const fin = done.has(unitKey(u));
+      return h('li', { class: 'card stack' + (fin ? ' fin' : ''), style: fin ? 'opacity:.6' : null },
+        h('div', { class: 'spread', style: 'align-items:flex-start' }, h('b', { dir: 'auto' }, (i + 1) + '. ' + unitName(u)), u.minutes ? h('span', { class: 'chip', style: 'flex:none' }, u.minutes + ' دقيقة') : null),
+        h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'chip ' + k[1] }, k[0]), h('span', { class: 'xs muted' }, why(u))),
+        h('div', { class: 'row', style: 'gap:6px' }, (STEPS[u.kind] || STEPS.review).map(([m, l]) => h('a', { class: 'btn btn-soft btn-sm', href: go2(u, m) }, l)),
+          h('button', { class: 'btn btn-ghost btn-sm', type: 'button', 'aria-pressed': String(fin), onclick() { fin ? done.delete(unitKey(u)) : done.add(unitKey(u)); ex.done = [...done]; save({ done: ex.done }); draw(); } }, fin ? 'أنهيته ✓' : 'أنهيته'))); };
+    body.append(h('ol', { class: 'stack planlist' }, c.plan.units.map(row)));
+    const rest = [];
+    if (c.plan.reserve && c.plan.reserve.link) rest.push(['link', 'أسئلة الربط بين المحاضرات', c.plan.reserve.link]);
+    rest.push(['last', 'آخر 10 دقائق قبل النوم', (c.plan.reserve && c.plan.reserve.last) || 10]);
+    body.append(h('div', { class: 'stack', style: 'margin-top:8px' }, rest.map(([k, l, m]) => h('button', { class: 'card spread', type: 'button', style: 'text-align:start;width:100%', onclick() { cur = k; draw(); } }, h('b', null, l), h('span', { class: 'chip' }, m + ' دقيقة')))));
+    if (c.plan.free >= 15) body.append(h('div', { class: 'note', style: 'margin-top:12px' }, 'بقي في وقتك ' + c.plan.free + ' دقيقة: أعد أسئلة الأجزاء التي أخطأت فيها.'));
+    if (c.plan.spare.length) body.append(h('h2', null, 'إن بقي وقت'), h('p', { class: 'small muted' }, 'لم تتسع لها ساعاتك. ابدأ بها إن أنهيت ما فوقها.'),
+      h('ol', { class: 'stack planlist' }, c.plan.spare.map((u, i) => row(u, c.plan.units.length + i))));
+  }
+  function pagesTab() {
+    body.append(h('p', { class: 'small muted', style: 'margin-top:0' }, 'صفحات المراجعة التي أعددتها لكل جزء، بنصها كما درستها. للأجزاء التي ليست لها صفحة بعد، أنشئها من هنا.'));
+    allUnits().forEach(u => { const o = unitOuts(u, 'review')[0];
+      body.append(h('section', { class: 'card stack' }, h('div', { class: 'spread' }, h('h3', { style: 'margin:0', dir: 'auto' }, unitName(u)), o ? h('a', { class: 'small', href: go2(u, 'review') }, 'افتح') : null),
+        o ? renderOutput('review', o.content, { lang: 'en', reveal: false, onResult: () => { /* view only */ }, onRecall: () => { /* view only */ } })
+          : h('a', { class: 'btn btn-soft btn-sm', style: 'align-self:flex-start', href: go2(u, 'review') }, icon('plus', 18), 'أنشئ صفحة مراجعة هذا الجزء'))); });
+  }
+  function qsTab() {
+    body.append(h('p', { class: 'small muted', style: 'margin-top:0' }, 'أسئلة من كل جزء وحده، من السهل إلى الصعب. أخطاؤك فيها تدخل «نقاط ضعفي» وترتيب خطتك.'));
+    body.append(h('div', { class: 'stack' }, allUnits().map(u => { const os = unitOuts(u, 'ladder'); const last = os.find(o => o.lastTotal);
+      return h('div', { class: 'card spread' }, h('div', { style: 'min-width:0' }, h('b', { dir: 'auto' }, unitName(u)),
+          h('div', { class: 'xs muted' }, last ? 'نتيجتك الأخيرة ' + last.lastScore + ' من ' + last.lastTotal : os.length ? 'لم تجب عنها بعد' : 'لم تُكتب أسئلته بعد')),
+        h('a', { class: 'btn btn-soft btn-sm', style: 'flex:none', href: go2(u, 'ladder') }, os.length ? 'افتح الأسئلة' : 'اختبرني فيه')); })));
+  }
+  function linkTab() {
+    if (!c.link) {
+      const err = h('div');
+      const btn = h('button', { class: 'btn btn-primary btn-block', type: 'button', async onclick() {
+        btn.disabled = true; err.textContent = ''; err.append(loadingState('نكتب أسئلة تربط بين محاضراتك…'));
+        try {
+          for (const l of elecs) if (!hasBank(l)) await ensureFacts(l, true).catch(() => null);
+          const usable = elecs.filter(hasBank); if (usable.length < 2) throw new AppError('لم نستطع تجهيز محاضرتين على الأقل. أعد المحاولة.');
+          Object.assign(c, await aiExamLinks(usable, examRecord(usable, examUnits(usable, outsBy, atts))), { linkIds: usable.map(l => l.id) });
+          await save({ contentJson: JSON.stringify(c) }); draw();
+        } catch (e) { btn.disabled = false; err.textContent = ''; err.append(errorState(e)); }
+      } }, icon('spark', 20), 'جهّز أسئلة الربط');
+      body.append(h('div', { class: 'card stack' }, h('p', { class: 'small', style: 'margin:0' }, 'أسئلة لا تُجاب إلا بجمع معلومتين من محاضرتين مختلفتين.'), btn, err));
+      return;
+    }
+    if (c.threads.length) body.append(h('div', { class: 'pbox b-plum' }, h('h3', null, 'خيوط الربط بين المحاضرات'), h('ul', null, c.threads.map(p => h('li', { dir: 'auto' }, p.text)))));
+    if (!c.link.length) { body.append(emptyState('search', 'لم تجتز أسئلة الربط التدقيق هذه المرة', null, h('button', { class: 'btn btn-soft', type: 'button', onclick() { c.link = null; draw(); } }, icon('refresh', 18), 'اكتبها من جديد'))); return; }
+    const lid = arr(c.linkIds)[0] || (ex.lectureIds || [])[0] || '';
+    body.append(quizView(c.link, { lang: 'en', reveal: false, onResult: (r) => { Store.set('attempts', 'exam_' + ex.id + '_' + Date.now().toString(36), { ownerUid: S.user.uid, lectureId: lid, outputId: ex.id, mode: 'exam', score: r.score, total: r.total, wrongPoints: r.wrongPoints.slice(0, 30), createdAt: Date.now() }).catch(() => null); } }, 'link'));
+  }
+  function lastTab() {
+    // First what his own review pages say is a must, part by part in plan order; then the points written for tonight.
+    const pts = [];
+    for (const u of allUnits()) { const o = unitOuts(u, 'review')[0]; if (o) arr(o.content.must).slice(0, 3).forEach(p => pts.push({ text: p.text, page: p.page, lectureTitle: unitName(u) })); }
+    const all = pts.slice(0, 12).concat(arr(c.last)).slice(0, 20);
+    if (!all.length) { body.append(emptyState('moon', 'لا نقاط بعد', 'تظهر هنا أهم نقاط صفحات المراجعة التي تعدّها لأجزائك.')); return; }
+    body.append(h('ol', { class: 'lastlist' }, all.map((p, i) => h('li', null, h('span', { class: 'n' }, String(i + 1)), h('div', { dir: 'auto' }, p.text, p.lectureTitle ? h('div', { class: 'xs muted', dir: 'auto' }, p.lectureTitle, ' ', pageBadge(p.page)) : null)))),
+      h('p', { class: 'xs muted' }, 'اقرأها قبل النوم، ومرة قبل دخول القاعة.'));
+  }
+  const draw = () => {
+    tabs.textContent = ''; tabsDef.forEach(([k, l]) => tabs.append(h('button', { type: 'button', 'aria-pressed': String(cur === k), onclick() { cur = k; draw(); } }, l)));
+    body.textContent = '';
+    ({ plan: planTab, pages: pagesTab, qs: qsTab, link: linkTab, last: lastTab })[cur]();
+  };
+  draw();
+  return h('div', null, h('div', { class: 'small muted', style: 'margin-bottom:8px' }, t('span', ex.title), ' • ', (c.plan.hours || ex.hours) + ' ساعات'), tabs, body);
+}
+function examViewV1(ex, c) {
   const tabsDef = [['plan', 'الخطة'], ['map', 'خريطة المادة'], ['mixed', 'امتحان مختلط'], ['link', 'أسئلة الربط'], ['last', 'آخر 10 دقائق']];
   let cur = 'plan'; const tabs = h('div', { class: 'tabs scrolltabs', role: 'group', 'aria-label': 'أقسام ليلة الامتحان' }); const body = h('div', { style: 'margin-top:12px' });
   const ctx = { lang: 'en', reveal: false, onResult: (r) => { Store.set('attempts', 'exam_' + ex.id + '_' + Date.now().toString(36), { ownerUid: S.user.uid, lectureId: (ex.lectureIds || [])[0] || '', outputId: ex.id, mode: 'exam', score: r.score, total: r.total, wrongPoints: r.wrongPoints.slice(0, 30), createdAt: Date.now() }).catch(() => null); } };
@@ -4285,7 +4774,7 @@ function examView(ex, c) {
     }
   };
   draw();
-  return h('div', null, h('div', { class: 'small muted', style: 'margin-bottom:8px' }, t('span', ex.title), ' • ', ex.hours + ' ساعات'), c && c._lite ? liteNote() : null, tabs, body);
+  return h('div', null, h('div', { class: 'small muted', style: 'margin-bottom:8px' }, t('span', ex.title), ' • ', ex.hours + ' ساعات'), tabs, body);
 }
 
 /* ============================== BOOT ============================== */
