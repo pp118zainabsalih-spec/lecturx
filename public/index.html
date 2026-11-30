@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.1 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.2 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -513,7 +513,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.1</footer>
+  <footer class="ver" id="ver">ليكچر v2.2</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -522,7 +522,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.1' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.2' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -4181,7 +4181,7 @@ async function copyText(s) { try { await navigator.clipboard.writeText(s); toast
 async function screenAdmin() {
   if (!S.isAdmin) return go('account');
   const v = frame({ title: 'لوحة المالكة', back: 'account', nav: 'account' });
-  const tabsDef = [['activate', 'تفعيل طالب'], ['codes', 'الأكواد'], ['subs', 'المشتركون'], ['price', 'الأسعار'], ['compare', 'قارن النموذجين']];
+  const tabsDef = [['activate', 'تفعيل طالب'], ['codes', 'الأكواد'], ['subs', 'المسجّلون'], ['price', 'الأسعار'], ['compare', 'قارن النموذجين']];
   let cur = 'activate';
   const tabs = h('div', { class: 'tabs scroll', role: 'group', 'aria-label': 'أقسام اللوحة' });
   const pane = h('div', { style: 'margin-top:16px' });
@@ -4321,8 +4321,20 @@ async function screenAdmin() {
         pane.append(h('div', { class: 'modes' }, h('div', { class: 'card' }, h('div', { class: 'small muted' }, 'كل الحسابات'), h('b', { style: 'font-size:24px' }, String(users.length))), h('div', { class: 'card' }, h('div', { class: 'small muted' }, 'مشتركون الآن'), h('b', { style: 'font-size:24px' }, String(active.length)))),
           h('p', { class: 'small muted' }, 'جرّبوا ولم يشتركوا بعد: ' + trialDone),
           h('h2', null, 'المشتركون'));
-        if (!active.length) { pane.append(h('p', { class: 'muted small' }, 'لا يوجد مشترك فعّال الآن.')); return; }
-        pane.append(h('div', { class: 'card flat' }, active.map(u => h('div', { class: 'item', style: 'padding:8px 0;border-bottom:1px solid var(--line)' }, h('div', { class: 'spread' }, t('b', u.displayName || '—'), h('span', { class: 'chip' + (u.subscriptionUntil - now < 5 * DAY_MS ? ' amber' : '') }, 'حتى ' + fmtDate(u.subscriptionUntil))), u.email ? h('div', { class: 'xs muted ltr', dir: 'ltr' }, u.email) : null))));
+        if (!active.length) pane.append(h('p', { class: 'muted small' }, 'لا يوجد مشترك فعّال الآن.'));
+        else pane.append(h('div', { class: 'card flat' }, active.map(u => h('div', { class: 'item', style: 'padding:8px 0;border-bottom:1px solid var(--line)' }, h('div', { class: 'spread' }, t('b', u.displayName || '—'), h('span', { class: 'chip' + (u.subscriptionUntil - now < 5 * DAY_MS ? ' amber' : '') }, 'حتى ' + fmtDate(u.subscriptionUntil))), u.email ? h('div', { class: 'xs muted ltr', dir: 'ltr' }, u.email) : null))));
+        // Everyone who signed in at least once, newest first, with a button that copies all the emails at once.
+        const all = users.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        const emails = [...new Set(all.map(u => (u.email || '').trim()).filter(Boolean))];
+        const status = (u) => (u.subscriptionUntil || 0) > now ? ['مشترك حتى ' + fmtDate(u.subscriptionUntil), ' green'] : u.trialUsed ? ['جرّب ولم يشترك', ' amber'] : ['لم يرفع محاضرة بعد', ' gray'];
+        pane.append(h('div', { class: 'spread', style: 'margin-top:24px' }, h('h2', { style: 'margin:0' }, 'كل المسجّلين (' + all.length + ')'),
+          emails.length ? h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => copyText(emails.join('\n')) }, icon('copy', 18), 'انسخ كل الإيميلات') : null),
+          h('p', { class: 'xs muted' }, 'كل من سجّل الدخول مرة واحدة على الأقل، الأحدث أولًا.'),
+          h('div', { class: 'card flat' }, all.map(u => { const st = status(u);
+            return h('div', { class: 'item', style: 'padding:8px 0;border-bottom:1px solid var(--line)' },
+              h('div', { class: 'spread' }, t('b', u.displayName || '—'), h('span', { class: 'chip' + st[1] }, st[0])),
+              u.email ? h('div', { class: 'xs ltr', dir: 'ltr', style: 'user-select:all' }, u.email) : null,
+              h('div', { class: 'xs muted' }, [u.createdAt ? 'سجّل ' + fmtDate(u.createdAt) : '', u.country ? u.country : '', u.track ? (u.track === 'institute' ? 'معهد صحي' : 'كلية الصيدلة') + (u.stage ? ' • المرحلة ' + u.stage : '') : ''].filter(Boolean).join(' • '))); })));
       } catch (e) { pane.textContent = ''; pane.append(errorState(e, P.subs)); }
     },
     price() {
