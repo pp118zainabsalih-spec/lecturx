@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.2 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.3 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -211,6 +211,9 @@ dialog::backdrop{background:rgba(20,30,25,.45)}
 .calc-in .btn{flex:none;white-space:nowrap}
 .dropzone{display:flex;flex-direction:column;align-items:center;gap:var(--s2);border:2px dashed var(--line-strong);border-radius:var(--r-lg);padding:var(--s6) var(--s4);text-align:center;background:var(--surface);cursor:pointer}
 .dropzone:focus-within{box-shadow:var(--focus)}
+.pdfhelp{margin-top:var(--s2);font-size:var(--fs-sm);color:var(--muted)}
+.pdfhelp summary{cursor:pointer;color:var(--primary);font-weight:600;min-height:44px;display:flex;align-items:center}
+.ico-round{flex:none;width:40px;height:40px;border-radius:50%;background:var(--amber-50);color:var(--amber);display:grid;place-items:center}
 .prog{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s3)}
 .prog li{display:flex;align-items:center;gap:var(--s3);color:var(--muted)}
 .prog li.now{color:var(--ink);font-weight:700}
@@ -513,7 +516,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.2</footer>
+  <footer class="ver" id="ver">ليكچر v2.3</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -522,7 +525,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.2' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.3' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -3082,11 +3085,46 @@ function loadPdfJs() {
     s.onerror = () => rej(new Error('pdfjs')); document.head.appendChild(s);
   }), 25000);
 }
+// The picker on iPhone and iPad greys out every file the accept list does not name, and says nothing of why. There no type
+// is named, so any file can be chosen and one that is not a PDF gets the steps to export it. Elsewhere the list keeps PDFs
+// and the formats lectures usually come in, so those can be chosen and get the same steps.
+const PICK_ACCEPT = () => isIOS() ? null : '.pdf,application/pdf,.ppt,.pptx,.pps,.ppsx,.key,.odp,.doc,.docx,.odt,.pages,.rtf,'
+  + 'application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,'
+  + 'application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation';
+function fileKind(name) {
+  const e = ((String(name || '').match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase();
+  if (['ppt', 'pptx', 'pps', 'ppsx', 'key', 'odp'].includes(e)) return 'slides';
+  if (['doc', 'docx', 'odt', 'pages', 'rtf', 'txt'].includes(e)) return 'doc';
+  if (['cnote', 'goodnotes', 'note', 'nbn', 'one'].includes(e)) return 'notes';
+  if (['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp', 'gif'].includes(e)) return 'image';
+  return 'other';
+}
+// Every answer in the app points to a page of the lecture, and only a PDF keeps its pages fixed, so the steps export one.
+function notPdfCard(name, again) {
+  const kind = fileKind(name), ios = isIOS();
+  const app = { slides: 'باوربوينت أو كينوت', doc: 'وورد أو بيجز', notes: 'تطبيق الملاحظات الذي كتبت فيه المحاضرة' }[kind];
+  const printPath = ios ? 'زر المشاركة ← طباعة ← زر المشاركة في صفحة الطباعة ← «حفظ في الملفات»' : 'قائمة ••• ← طباعة، ثم اختر الطابعة «حفظ بتنسيق PDF»';
+  const steps = kind === 'image'
+    ? [ios ? 'افتح الصور في تطبيق «الصور» أو «الملفات»، واضغط «تحديد» واختر صور المحاضرة بالترتيب.' : 'افتح صور المحاضرة في المعرض واختر صفحاتها بالترتيب.',
+      ios ? printPath + '. تُحفظ الصور كلها في ملف PDF واحد.' : 'اجمعها في ملف PDF واحد من قائمة المشاركة أو الطباعة، واحفظه على جهازك.',
+      'ارجع إلى ليكچر واختر ملف PDF الجديد.']
+    : [app ? 'افتح الملف في ' + app + '.' : 'افتح الملف في التطبيق الذي يفتحه عادة.',
+      'من زر المشاركة أو قائمة الملف اختر التصدير أو الإرسال بصيغة PDF، واحفظه ' + (ios ? 'في «الملفات».' : 'على جهازك.'),
+      'ارجع إلى ليكچر واختر ملف PDF الجديد.'];
+  return h('div', { class: 'card stack' },
+    h('div', { class: 'row' }, h('div', { class: 'ico-round' }, icon('info', 24)), h('h2', { style: 'margin:0;font-size:var(--fs-lg)' }, 'هذا الملف ليس PDF')),
+    h('p', { class: 'small muted', style: 'margin:0', dir: 'auto' }, name),
+    h('p', { style: 'margin:0' }, 'ليكچر يقرأ ملفات PDF فقط، لأن كل معلومة يعطيك إياها مرتبطة برقم صفحتها في محاضرتك، وصفحات PDF ثابتة لا تتغير. حوّل ملفك إلى PDF مرة واحدة:'),
+    h('ol', { class: 'steps-list', style: 'margin-top:4px' }, steps.map(x => h('li', null, h('p', { style: 'margin:0' }, x)))),
+    kind !== 'image' ? h('div', { class: 'note' }, 'لا تجد خيار PDF؟ افتح الملف ثم ' + printPath + '، فيُحفظ بصيغة PDF.') : null,
+    h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: again }, 'اختر ملفًا آخر'));
+}
 async function inspectPdf(file) {
-  if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw new AppError('اختر ملفًا بصيغة PDF فقط.');
+  // The file's own first bytes decide: a PDF can come with no .pdf in its name, and another file can carry one.
+  const head = String.fromCharCode(...new Uint8Array(await file.slice(0, 1024).arrayBuffer()));
+  if (!head.includes('%PDF-')) { const e = new AppError('هذا الملف ليس PDF.'); e.notPdf = true; throw e; }
   if (file.size > LIMITS.maxMB * 1048576) throw new AppError('حجم الملف أكبر من ' + LIMITS.maxMB + ' ميغابايت. اختر ملفًا أصغر أو قسّم المحاضرة.');
   const buf = await file.arrayBuffer();
-  if (String.fromCharCode(...new Uint8Array(buf.slice(0, 5))) !== '%PDF-') throw new AppError('هذا الملف ليس PDF صالحًا.');
   const hash = await sha256Hex(buf);
   const r = { hash, pages: 0, pageTexts: [], scanned: false, textOk: false, ocrPages: [] };
   try {
@@ -3131,9 +3169,7 @@ async function prepareLecture(lecture, blob, pre, onPages) {
     const upd = { status: 'ready', textJson: JSON.stringify(capTexts(pages)), pageCount: lecture.pageCount || pages.length, errorMsg: '', ocrPages };
     saved(await Store.set('lectures', lecture.id, upd, { merge: true })); Object.assign(lecture, upd); hydrateLecture(lecture); patchLecture(lecture.id, upd);
     if (lecture.isTrial && subState() === 'trial') {
-      saved(await Store.batch([
-        { op: 'set', col: 'trialFiles', id: lecture.fileHash, data: { uid: S.user.uid, createdAt: Date.now() } },
-        { op: 'set', col: 'users', id: S.user.uid, data: { trialUsed: true, trialLectureId: lecture.id }, merge: true }]));
+      saved(await Store.set('users', S.user.uid, { trialUsed: true, trialLectureId: lecture.id }, { merge: true }));
       setProfile({ trialUsed: true, trialLectureId: lecture.id }); LS.set('lecture.trialDevice', S.user.uid);
     }
     prepInBackground(lecture);
@@ -3150,7 +3186,7 @@ async function screenUpload() {
   if (!canUpload()) { v.append(lockedState(subState() === 'trial' ? 'استُعملت التجربة المجانية على هذا الجهاز من حساب آخر.' : null)); return; }
   if (subState() === 'trial') v.append(h('div', { class: 'note' }, 'هذه محاضرة تجربتك المجانية: اختر محاضرة حقيقية من محاضراتك. تستطيع تجربة كل طريقة عليها مرة واحدة.'));
   const area = h('div', { class: 'stack', style: 'margin-top:12px' }); v.append(area);
-  const fileIn = h('input', { type: 'file', accept: '.pdf,application/pdf', id: 'pdf', class: 'sr' });
+  const fileIn = h('input', { type: 'file', accept: PICK_ACCEPT(), id: 'pdf', class: 'sr' });
   // First step, and required: the course. "My lectures" is arranged by it.
   let subjectVal = cleanSubject(S.presetSubject); S.presetSubject = '';
   const askSubject = () => {
@@ -3167,13 +3203,16 @@ async function screenUpload() {
     area.textContent = '';
     area.append(subjLine());
     area.append(h('label', { class: 'dropzone', for: 'pdf' }, h('div', { class: 'state', style: 'padding:0' }, h('div', { class: 'ico' }, icon('upload', 30))), h('b', null, 'اختر ملف المحاضرة'),
-      h('span', { class: 'small muted' }, 'PDF فقط، حتى ' + LIMITS.maxMB + ' ميغابايت و' + LIMITS.maxPages + ' صفحة.'), h('span', { class: 'btn btn-primary btn-sm' }, 'اختيار ملف')), fileIn);
+      h('span', { class: 'small muted' }, 'PDF فقط، حتى ' + LIMITS.maxMB + ' ميغابايت و' + LIMITS.maxPages + ' صفحة.'), h('span', { class: 'btn btn-primary btn-sm' }, 'اختيار ملف')), fileIn,
+      h('details', { class: 'pdfhelp' }, h('summary', null, 'محاضرتك باوربوينت أو وورد أو في تطبيق ملاحظات؟'),
+        h('p', { class: 'small', style: 'margin:8px 0 0' }, 'صدّرها PDF أولًا من التطبيق الذي يفتحها: زر المشاركة أو قائمة الملف ← تصدير ← PDF. وإن اخترت ملفًا بصيغة أخرى نريك الطريقة خطوة خطوة.')));
   };
   fileIn.addEventListener('change', async () => {
     const file = fileIn.files && fileIn.files[0]; if (!file) return;
     area.textContent = ''; area.append(loadingState('جارٍ فحص الملف…'));
     let pre;
-    try { pre = await inspectPdf(file); } catch (e) { area.textContent = ''; area.append(errorState(e, () => { fileIn.value = ''; pick(); })); return; }
+    const again = () => { fileIn.value = ''; pick(); };
+    try { pre = await inspectPdf(file); } catch (e) { area.textContent = ''; area.append(e && e.notPdf ? notPdfCard(file.name, again) : errorState(e, again)); return; }
     area.textContent = '';
     const title = h('input', { class: 'input', id: 'lt', dir: 'auto', value: file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim() });
     const err = h('div', { role: 'alert' });
@@ -3198,9 +3237,9 @@ async function screenUpload() {
       if (dup) { toast('هذه المحاضرة مرفوعة من قبل، فتحتها لك.'); go('lecture/' + encodeURIComponent(dup.id)); return; }
       const trial = subState() !== 'active';
       if (trial) {
+        // One trial per account and one per device. Classmates share the same lecture files, so a lecture is never locked
+        // to the first account that tried it.
         if (!canUseTrialHere()) throw new AppError('استُعملت التجربة المجانية على هذا الجهاز من حساب آخر.');
-        const used = await Store.get('trialFiles', pre.hash);
-        if (used && used.uid !== S.user.uid) throw new AppError('هذه المحاضرة استُعملت في تجربة مجانية سابقة. اختر محاضرة أخرى أو اشترك.');
       }
       const id = Date.now().toString(36) + rid(6);
       const lec = { ownerUid: S.user.uid, title, subject, pageCount: pre.pages, fileName: file.name, sizeBytes: file.size, fileHash: pre.hash, status: 'processing', textJson: '', mapJson: '', errorMsg: '', isTrial: trial, createdAt: Date.now() };
@@ -3306,7 +3345,7 @@ async function screenLecture(id, segArg) {
   catch (e) { v.textContent = ''; v.append(errorState(e, () => screenLecture(id))); return; }
   v.textContent = ''; $('#topbar h1').textContent = lec.title || 'المحاضرة';
   const openLink = h('a', { class: 'btn btn-ghost btn-sm', target: '_blank', rel: 'noopener', hidden: true }, icon('file', 18), 'افتح الملف');
-  const attach = h('label', { class: 'btn btn-ghost btn-sm', hidden: true }, icon('upload', 18), 'أرفق الملف من جديد', h('input', { type: 'file', accept: '.pdf,application/pdf', class: 'sr', async onchange(e) {
+  const attach = h('label', { class: 'btn btn-ghost btn-sm', hidden: true }, icon('upload', 18), 'أرفق الملف من جديد', h('input', { type: 'file', accept: PICK_ACCEPT(), class: 'sr', async onchange(e) {
     const f = e.target.files[0]; if (!f) return;
     try { const buf = await f.arrayBuffer(); const hash = await sha256Hex(buf); if (hash !== lec.fileHash) { toast('هذا ليس ملف المحاضرة نفسه.', true); return; } await FileVault.put(lec.id, f); toast('أُرفق الملف.'); screenLecture(id); }
     catch (x) { toast('تعذّر إرفاق الملف.', true); }
