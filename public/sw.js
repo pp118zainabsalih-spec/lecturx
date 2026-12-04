@@ -3,7 +3,7 @@
 // appears as soon as the device is online; the copy in the cache is used only when the network fails.
 // Fixed, versioned libraries (pdf.js, Firebase, RDKit, fonts) are served from the cache once downloaded.
 // AI, sign-in (including the /__/auth/ handler on the app's own domain) and database requests are never cached.
-const CACHE = 'lecture-v2.3';
+const CACHE = 'lecture-v2.4';
 const SHELL = ['./', './index.html', './manifest.json', './apple-touch-icon.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 const LIBS = /^(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|www\.gstatic\.com)$/;
 
