@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.4 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.5 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -516,7 +516,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.4</footer>
+  <footer class="ver" id="ver">ليكچر v2.5</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -525,7 +525,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.4' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.5' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -3277,6 +3277,7 @@ async function screenSubject(name) {
 async function screenHome() {
   const v = frame({ title: 'محاضراتي', nav: 'home' });
   v.append(statusCard());
+  const pc = pendingCodeCard(); if (pc) v.append(pc);
   const up = h('button', { class: 'btn btn-primary btn-big btn-block', type: 'button', style: 'margin-top:16px', onclick() { if (canUpload()) go('upload'); else go('account'); } }, icon('upload', 24), 'ارفع محاضرة');
   const feature = (route, ic, title, text) => h('a', { class: 'card feature', href: '#/' + route }, h('span', { class: 'mi' }, icon(ic, 24)), h('span', { class: 'meta' }, h('b', null, title), h('span', { class: 'small muted' }, text)), h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('back', 20)));
   const galTop = h('div'), galEnd = h('div');
@@ -4425,12 +4426,70 @@ async function screenWeak() {
 }
 
 /* ============================== SCREEN 8: ACCOUNT (+ owner panel) ============================== */
+// Owner: one code for a group of students. Each account can use it once; it works until its end date, and optionally
+// up to a number of students. The owner can turn it off at any time. Students use it in «حسابي» or from the link.
+function passPanel() {
+  const inDays = (n) => { const d = new Date(Date.now() + n * DAY_MS); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const name = h('input', { class: 'input codebox', id: 'pn', dir: 'ltr', autocomplete: 'off', autocapitalize: 'characters', placeholder: 'LECTURX', maxlength: '16' });
+  const days = h('input', { class: 'input', id: 'pd', type: 'number', min: '1', max: '30', value: '2', inputmode: 'numeric' });
+  const until = h('input', { class: 'input', id: 'pu', type: 'date', value: inDays(7), min: inDays(0) });
+  const max = h('input', { class: 'input', id: 'pm', type: 'number', min: '0', inputmode: 'numeric', placeholder: 'بلا حد' });
+  const out = h('div'), list = h('div');
+  const link = (code) => location.origin + location.pathname + '?code=' + code;
+  // Written to be posted as is: no « » and no full stop at the end of a line, as in the owner's own posts.
+  const shareText = (p) => 'كود ليكچر: ' + P_DAYS(p.days) + ' مجانًا لكل طالب\n' + p.id + '\nافتح الرابط وسجّل دخولك، ثم اضغط "فعّله الآن"\n' + link(p.id) + '\nيعمل حتى ' + fmtDate(p.expiresAt);
+  const state = (p) => p.active === false ? ['موقوف', 'gray'] : !(p.expiresAt > Date.now()) ? ['انتهى', 'gray'] : p.maxUses && (p.uses || 0) >= p.maxUses ? ['اكتمل', 'gray'] : ['يعمل', 'green'];
+  const load = async () => {
+    list.textContent = ''; list.append(skeleton(1));
+    try {
+      const all = (await Store.list('passes')).sort((a, b) => b.createdAt - a.createdAt);
+      list.textContent = '';
+      if (!all.length) { list.append(h('p', { class: 'muted small', style: 'margin:0' }, 'لا توجد أكواد مجموعات بعد.')); return; }
+      list.append(...all.map(p => { const [st, col] = state(p); return h('div', { class: 'stack', style: 'padding:8px 0;border-top:1px solid var(--line)' },
+        h('div', { class: 'spread' }, h('span', { class: 'codebox', dir: 'ltr' }, p.id), h('span', { class: 'chip ' + col }, st)),
+        h('div', { class: 'row xs muted' }, h('span', null, P_DAYS(p.days) + ' لكل طالب'), h('span', null, 'حتى ' + fmtDate(p.expiresAt)), h('span', null, 'استعمله ' + (p.uses || 0) + (p.maxUses ? ' من ' + p.maxUses : '') + ' طالبًا')),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => copyText(shareText(p)) }, 'انسخ رسالة للطلاب'),
+          h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => copyText(p.id) }, 'انسخ الكود'),
+          h('button', { class: 'btn btn-ghost btn-sm', type: 'button', async onclick(e) { e.currentTarget.disabled = true; try { saved(await Store.set('passes', p.id, { active: p.active === false }, { merge: true })); } catch (x) { toast(x.message, true); } load(); } }, p.active === false ? 'شغّله' : 'أوقفه'))); }));
+    } catch (e) { list.textContent = ''; list.append(errorState(e, load)); }
+  };
+  const create = h('button', { class: 'btn btn-primary btn-block', type: 'button', async onclick() {
+    out.textContent = '';
+    const code = normCode(name.value); const d = Math.max(1, Math.min(30, Math.round(Number(days.value) || 2)));
+    const end = until.value ? new Date(until.value + 'T23:59:59').getTime() : 0; const m = Math.max(0, Math.round(Number(max.value) || 0));
+    if (code.length < 4 || code.length > 16) { out.append(h('div', { class: 'err' }, 'اكتبي كودًا من 4 إلى 16 حرفًا إنجليزيًا أو رقمًا.')); return; }
+    if (code.length === 10) { out.append(h('div', { class: 'err' }, 'الكود من 10 رموز محجوز لأكواد الطالب الواحد. اختاري طولًا آخر.')); return; }
+    if (!(end > Date.now())) { out.append(h('div', { class: 'err' }, 'اختاري تاريخ انتهاء بعد اليوم.')); return; }
+    create.disabled = true;
+    try {
+      if (await Store.get('passes', code)) throw new AppError('هذا الكود موجود. اختاري اسمًا آخر، أو شغّليه من القائمة.');
+      const p = { days: d, expiresAt: end, maxUses: m, uses: 0, active: true, createdAt: Date.now() };
+      saved(await Store.set('passes', code, p));
+      out.append(h('div', { class: 'okbox stack' }, h('b', null, 'الكود جاهز: ' + code), h('span', { class: 'small' }, 'كل طالب يستعمله مرة واحدة بحسابه، فيُفعَّل له ' + P_DAYS(d) + '. يعمل حتى ' + fmtDate(end) + (m ? '، لأول ' + m + ' طالبًا' : '') + '.'),
+        h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => copyText(shareText(Object.assign({ id: code }, p))) }, 'انسخ رسالة للطلاب')));
+      name.value = ''; load();
+    } catch (e) { out.append(errorState(e)); }
+    finally { create.disabled = false; }
+  } }, 'أنشئ الكود');
+  load();
+  return h('div', { class: 'card stack', style: 'margin-bottom:16px' }, h('h3', { style: 'margin:0' }, 'كود لمجموعة طلاب'),
+    h('p', { class: 'small muted', style: 'margin:0' }, 'كود واحد تنشرينه لمجموعة. كل حساب يستعمله مرة واحدة، فيُفعَّل له التطبيق للمدة التي تختارينها.'),
+    h('div', { class: 'field' }, h('label', { for: 'pn' }, 'الكود (حروف إنجليزية وأرقام)'), name),
+    h('div', { class: 'modes' }, h('div', { class: 'field' }, h('label', { for: 'pd' }, 'الأيام لكل طالب'), days), h('div', { class: 'field' }, h('label', { for: 'pu' }, 'يعمل حتى'), until)),
+    h('div', { class: 'field' }, h('label', { for: 'pm' }, 'أقصى عدد طلاب (اختياري)'), max),
+    create, out, h('h3', { style: 'margin:8px 0 0' }, 'أكواد المجموعات'), list);
+}
+
+const normCode = (raw) => toWestern(String(raw || '')).toUpperCase().replace(/[^A-Z0-9]/g, '');
+// A code is either a single-student code (10 characters, codes/) or a group code (passes/), which many students
+// can use, each account once, while it is on, before its end date and under its limit.
 async function redeemCode(raw) {
   needOnline();
-  const code = toWestern(raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (code.length !== 10) throw new AppError('الكود من 10 رموز. تأكد منه وأعد المحاولة.');
-  const c = await Store.get('codes', code);
-  if (!c) throw new AppError('الكود غير صحيح.');
+  const code = normCode(raw);
+  if (code.length < 4 || code.length > 16) throw new AppError('الكود غير صحيح. تأكد منه وأعد المحاولة.');
+  const c = code.length === 10 ? await Store.get('codes', code) : null;
+  if (!c) { const pass = await Store.get('passes', code); if (!pass) throw new AppError('الكود غير صحيح.'); return redeemPass(code, pass); }
   if (c.redeemedBy) throw new AppError('استُعمل هذا الكود من قبل.');
   const base = Math.max(Date.now(), S.profile.subscriptionUntil || 0);
   const until = base + (Number(c.days) || LIMITS.subDays) * DAY_MS;
@@ -4441,17 +4500,66 @@ async function redeemCode(raw) {
   setProfile({ subscriptionUntil: until, lastCode: code });
   return until;
 }
+const PASS_USES = (code) => 'passes/' + code + '/uses';
+async function redeemPass(code, passIn) {
+  let pass = passIn;
+  const devKey = 'lecture.pass.' + code; const dev = LS.get(devKey);
+  if (dev && dev !== S.user.uid) throw new AppError('استُعمل هذا الكود على هذا الجهاز من حساب آخر.');
+  if (await Store.get(PASS_USES(code), S.user.uid)) throw new AppError('استعملت هذا الكود من قبل بحسابك.');
+  // The count is raised by exactly one in the same write as the student's use; if another student used the code
+  // in the same moment the write is refused, so the code is read again and the write tried once more.
+  for (let attempt = 0; ; attempt++) {
+    const now = Date.now();
+    if (pass.active === false) throw new AppError('أُوقف هذا الكود.');
+    if (!(pass.expiresAt > now)) throw new AppError('انتهت مدة هذا الكود في ' + fmtDate(pass.expiresAt) + '.');
+    if (pass.maxUses && (pass.uses || 0) >= pass.maxUses) throw new AppError('اكتمل عدد الطلاب لهذا الكود.');
+    const until = Math.max(now, S.profile.subscriptionUntil || 0) + (Number(pass.days) || 2) * DAY_MS;
+    try {
+      const res = await Store.batch([
+        { op: 'set', col: 'passes', id: code, data: { uses: (pass.uses || 0) + 1 }, merge: true },
+        { op: 'set', col: PASS_USES(code), id: S.user.uid, data: { at: now } },
+        { op: 'set', col: 'users', id: S.user.uid, data: { subscriptionUntil: until, lastPass: code }, merge: true }]);
+      if (res && res.queued) throw new AppError('لم يكتمل التفعيل بسبب الاتصال. أعد المحاولة وأنت متصل.');
+      LS.set(devKey, S.user.uid); setProfile({ subscriptionUntil: until, lastPass: code });
+      return until;
+    } catch (e) {
+      const again = attempt === 0 ? await Store.get('passes', code).catch(() => null) : null;
+      if (!again || (again.uses || 0) === (pass.uses || 0)) throw e;
+      pass = again;
+    }
+  }
+}
+// A link with ?code=… (shared by the owner) keeps the code until the student is signed in, then offers it on the home screen.
+function takeCodeFromLink() {
+  try {
+    const q = new URLSearchParams(location.search); const c = normCode(q.get('code'));
+    if (c.length >= 4 && c.length <= 16) LS.set('lecture.pendingCode', c);
+    if (q.has('code')) { q.delete('code'); const rest = q.toString(); history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash); }
+  } catch (e) { /* no URL API */ }
+}
+function pendingCodeCard() {
+  const code = LS.get('lecture.pendingCode'); if (!code) return null;
+  const msg = h('div', { role: 'status' });
+  const btn = h('button', { class: 'btn btn-primary', type: 'button', async onclick() {
+    btn.disabled = true; msg.textContent = '';
+    try { const until = await redeemCode(code); LS.del('lecture.pendingCode'); toast('تم تفعيل اشتراكك حتى ' + fmtDate(until) + '.'); screenHome(); }
+    catch (e) { msg.append(h('div', { class: 'err', style: 'margin-top:8px' }, e instanceof AppError ? e.message : 'تعذّر التفعيل. أعد المحاولة.')); btn.disabled = false; }
+  } }, 'فعّله الآن');
+  return h('div', { class: 'card stack', style: 'margin-top:12px' },
+    h('div', { class: 'spread' }, h('b', null, 'عندك كود تفعيل'), h('span', { class: 'codebox small', dir: 'ltr' }, code)),
+    h('div', { class: 'row' }, btn, h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick() { LS.del('lecture.pendingCode'); screenHome(); } }, 'ليس الآن')), msg);
+}
 function screenAccount() {
   const v = frame({ title: 'حسابي', nav: 'account' });
   const p = S.profile; const s = subState();
   const stages = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة'];
   v.append(h('div', { class: 'card stack' }, h('div', { class: 'spread' }, h('div', null, t('h3', p.displayName || 'طالب'), p.email ? h('div', { class: 'small muted ltr', dir: 'ltr' }, p.email) : null), h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => go('profile') }, 'تعديل')),
     h('div', { class: 'row small muted' }, h('span', null, p.track === 'institute' ? 'معهد صحي' : 'كلية الصيدلة'), p.stage ? h('span', null, 'المرحلة ' + (stages[p.stage - 1] || p.stage)) : null, p.country ? h('span', null, p.country) : null)));
-  const codeIn = h('input', { class: 'input codebox', id: 'code', dir: 'ltr', autocomplete: 'off', autocapitalize: 'characters', placeholder: 'XXXXX-XXXXX' });
+  const codeIn = h('input', { class: 'input codebox', id: 'code', dir: 'ltr', autocomplete: 'off', autocapitalize: 'characters', value: LS.get('lecture.pendingCode') || '' });
   const cmsg = h('div', { role: 'status' });
   const redeemBtn = h('button', { class: 'btn btn-primary', type: 'button', async onclick() {
     cmsg.textContent = ''; redeemBtn.disabled = true;
-    try { const until = await redeemCode(codeIn.value); cmsg.append(h('div', { class: 'okbox' }, 'تم تفعيل اشتراكك حتى ' + fmtDate(until) + '.')); codeIn.value = ''; setTimeout(screenAccount, 1600); }
+    try { const until = await redeemCode(codeIn.value); LS.del('lecture.pendingCode'); cmsg.append(h('div', { class: 'okbox' }, 'تم تفعيل اشتراكك حتى ' + fmtDate(until) + '.')); codeIn.value = ''; setTimeout(screenAccount, 1600); }
     catch (e) { cmsg.append(errorState(e)); }
     finally { redeemBtn.disabled = false; }
   } }, 'فعّل الكود');
@@ -4579,7 +4687,8 @@ async function screenAdmin() {
       const price = h('input', { class: 'input', id: 'cp', type: 'number', min: '0', step: '250', inputmode: 'numeric', placeholder: 'اختياري', value: S.settings.priceIQD ? String(S.settings.priceIQD) : '' });
       const channel = h('select', { class: 'input', id: 'ch' }, ['واتساب', 'إنستقرام', 'غير ذلك'].map(c => h('option', { value: c }, c)));
       const outBox = h('div'); const listBox = h('div');
-      pane.append(h('div', { class: 'card stack' }, h('h3', { style: 'margin:0' }, 'أصدر أكوادًا جديدة'),
+      pane.append(passPanel());
+      pane.append(h('div', { class: 'card stack' }, h('h3', { style: 'margin:0' }, 'أصدر أكوادًا لطالب واحد'),
         h('div', { class: 'modes' }, h('div', { class: 'field' }, h('label', { for: 'cc' }, 'العدد'), count), h('div', { class: 'field' }, h('label', { for: 'cd' }, 'المدة بالأيام'), days)),
         h('div', { class: 'modes' }, h('div', { class: 'field' }, h('label', { for: 'cp' }, 'السعر (د.ع)'), price), h('div', { class: 'field' }, h('label', { for: 'ch' }, 'القناة'), channel)),
         h('button', { class: 'btn btn-primary btn-block', type: 'button', async onclick(e) {
@@ -5384,6 +5493,7 @@ async function initFirebase() {
 }
 function startAuth() { S.authReady = true; renderBanners(); Auth.start(handleUser); }
 async function boot() {
+  takeCodeFromLink();
   renderBanners();
   window.addEventListener('online', renderBanners); window.addEventListener('offline', renderBanners);
   const v = frame({ hideTop: true }); v.append(h('div', { class: 'hero' }, logo(96, 'شعار ليكچر'), h('div', { class: 'wordmark' }, 'ليكچر')), loadingState());

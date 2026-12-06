@@ -1,8 +1,9 @@
 rules_version = '2';
-// Lecture (ليكچر) — Firestore security rules v1.9
+// Lecture (ليكچر) — Firestore security rules v2.5
 // Each student reads and writes only his own documents. The owner (ADMIN UIDs below, same list as ADMIN_UIDS
 // in index.html) manages subscriptions, activation codes and prices. A student cannot extend his own
-// subscription except by redeeming an unused activation code in the same write.
+// subscription except by redeeming, in the same write, an unused single-student code or a group code he has
+// not used before (one use per account, while the code is on, before its end date and under its limit).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -27,11 +28,33 @@ service cloud.firestore {
         && (request.resource.data.subscriptionUntil <= request.time.toMillis() + add
             || request.resource.data.subscriptionUntil <= resource.data.get('subscriptionUntil', 0) + add);
     }
+    // A group code redemption must: name a group code that is on, not past its end date and under its limit,
+    // record this student's use of it in the same batch (a use that did not exist before), and add no more days
+    // than the code carries (same 2 days of slack).
+    function passPath(code) { return /databases/$(database)/documents/passes/$(code); }
+    function passUsePath(code, uid) { return /databases/$(database)/documents/passes/$(code)/uses/$(uid); }
+    function passOpen(p) {
+      return p.get('active', true) == true && p.expiresAt > request.time.toMillis()
+        && (p.get('maxUses', 0) == 0 || p.get('uses', 0) < p.maxUses);
+    }
+    function passRedeemOk(uid) {
+      let code = request.resource.data.lastPass;
+      let p = get(passPath(code)).data;
+      let add = p.get('days', 2) * 86400000 + 2 * 86400000;
+      return code is string && code.size() >= 4 && code.size() <= 16
+        && passOpen(p)
+        && !exists(passUsePath(code, uid)) && existsAfter(passUsePath(code, uid))
+        && request.resource.data.subscriptionUntil is number
+        && (request.resource.data.subscriptionUntil <= request.time.toMillis() + add
+            || request.resource.data.subscriptionUntil <= resource.data.get('subscriptionUntil', 0) + add);
+    }
     function selfUpdateOk(uid) {
       let keys = changed();
-      return keys.hasOnly(['displayName', 'email', 'track', 'stage', 'country', 'trialUsed', 'trialLectureId', 'subscriptionUntil', 'lastCode'])
+      return keys.hasOnly(['displayName', 'email', 'track', 'stage', 'country', 'trialUsed', 'trialLectureId', 'subscriptionUntil', 'lastCode', 'lastPass'])
         && (!keys.hasAny(['trialUsed']) || request.resource.data.trialUsed == true)
-        && (!keys.hasAny(['subscriptionUntil', 'lastCode']) || redeemOk(uid));
+        && (!keys.hasAny(['subscriptionUntil', 'lastCode', 'lastPass'])
+            || (keys.hasAny(['lastCode']) && !keys.hasAny(['lastPass']) && redeemOk(uid))
+            || (keys.hasAny(['lastPass']) && !keys.hasAny(['lastCode']) && passRedeemOk(uid)));
     }
     match /users/{uid} {
       allow get: if signedIn() && (me() == uid || isAdmin());
@@ -59,7 +82,26 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/users/$(me())).data.lastCode == code);
     }
 
-    // ---------- One free trial per lecture file ----------
+    // ---------- Group codes: one code for many students, each account once ----------
+    // The owner creates, edits and turns them off. A student's batch adds his use and raises the count by exactly one.
+    match /passes/{code} {
+      allow get: if signedIn();
+      allow list, create, delete: if isAdmin();
+      allow update: if isAdmin() || (signedIn()
+        && changed().hasOnly(['uses'])
+        && request.resource.data.uses == resource.data.get('uses', 0) + 1
+        && !exists(passUsePath(code, me())) && existsAfter(passUsePath(code, me())));
+      match /uses/{uid} {
+        allow get: if signedIn() && (me() == uid || isAdmin());
+        allow list: if isAdmin();
+        allow create: if signedIn() && me() == uid
+          && passOpen(get(passPath(code)).data)
+          && getAfter(passPath(code)).data.get('uses', 0) == get(passPath(code)).data.get('uses', 0) + 1
+          && getAfter(/databases/$(database)/documents/users/$(uid)).data.get('lastPass', '') == code;
+      }
+    }
+
+    // ---------- Old: one free trial per lecture file (unused by the app since v2.3) ----------
     match /trialFiles/{hash} {
       allow get: if signedIn();
       allow create: if signedIn() && request.resource.data.uid == me();
