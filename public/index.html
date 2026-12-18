@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.5 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.6 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -212,6 +212,8 @@ dialog::backdrop{background:rgba(20,30,25,.45)}
 .dropzone{display:flex;flex-direction:column;align-items:center;gap:var(--s2);border:2px dashed var(--line-strong);border-radius:var(--r-lg);padding:var(--s6) var(--s4);text-align:center;background:var(--surface);cursor:pointer}
 .dropzone:focus-within{box-shadow:var(--focus)}
 .pdfhelp{margin-top:var(--s2);font-size:var(--fs-sm);color:var(--muted)}
+.chip.choice{border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);cursor:pointer;min-height:44px;padding:8px 14px;font:inherit;font-size:var(--fs-sm)}
+.chip.choice[aria-pressed="true"]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
 .pdfhelp summary{cursor:pointer;color:var(--primary);font-weight:600;min-height:44px;display:flex;align-items:center}
 .ico-round{flex:none;width:40px;height:40px;border-radius:50%;background:var(--amber-50);color:var(--amber);display:grid;place-items:center}
 .prog{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s3)}
@@ -516,7 +518,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.5</footer>
+  <footer class="ver" id="ver">ليكچر v2.6</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -525,7 +527,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.5' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.6' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -3058,11 +3060,110 @@ async function handleUser(u) {
   S.aiKey = LS.get('lecture.k.' + u.uid);
   if (!S.aiKey) { try { const sec = await Store.get('secrets', u.uid); if (sec && sec.k) { S.aiKey = sec.k; LS.set('lecture.k.' + u.uid, sec.k); } } catch (e) { /* offline: ask again later */ } }
   loadSettings();
+  Track.seen();
   route();
 }
 // Demo mode only (no Firebase): the owner opens the link once with ?owner=1 on her device. With Firebase, ADMIN_UIDS decides.
 function ownerDevice() { try { if (/[?&]owner=1(&|$)/.test(location.search)) LS.set('lecture.owner', true); } catch (e) { /* storage unavailable */ } return LS.get('lecture.owner') === true; }
 function setProfile(data) { Object.assign(S.profile, data); LS.set('lecture.profile.' + S.user.uid, S.profile); }
+
+/* ---------- What the owner sees about each account: counts only ----------
+   The student's own app writes, on his own account: whether his key is on, how many results he has made, when he
+   last opened the app, on which kind of device and whether it is on his home screen, and his answer to "what stopped
+   you". Nothing from his lectures or results leaves his account, as the testers were promised. */
+function deviceKind() {
+  const ua = navigator.userAgent || '';
+  if (/ipad/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ipad';
+  if (/iphone|ipod/i.test(ua)) return 'iphone';
+  if (/android/i.test(ua)) return 'android';
+  return 'desktop';
+}
+const Track = {
+  put(data) { if (!S.user || !S.profile) return; setProfile(data); Store.set('users', S.user.uid, data, { merge: true }).catch(() => { /* counts only: never blocks the student */ }); },
+  // At most once every 6 hours per device, unless the device, home-screen install or key changed.
+  seen() {
+    const p = S.profile; if (!p) return;
+    const now = Date.now(), device = deviceKind(), installed = isStandalone(), keyOn = !!S.aiKey || p.keyOn === true;
+    if (now - (p.lastSeen || 0) < 6 * 3600000 && p.device === device && p.installed === installed && p.keyOn === keyOn) return;
+    this.put({ lastSeen: now, device, installed, keyOn });
+  },
+  key() { if (S.profile && S.profile.keyOn !== true) this.put({ keyOn: true }); },
+  output() { if (S.profile) this.put({ outputs: (Number(S.profile.outputs) || 0) + 1, lastOutputAt: Date.now() }); }
+};
+
+/* ---------- "What stopped you?": one question on the home screen ----------
+   Asked once, on a later visit (12 hours or more after signing up, or after the trial lecture), only of students who
+   never subscribed: those who have not uploaded a lecture, and those who tried and did not subscribe. «ليس الآن»
+   hides it for 3 days. The answer is saved on the student's account and shown in the owner panel. */
+const WHY = {
+  whyUpload: {
+    title: 'ما الذي أوقفك؟',
+    text: 'سجّلت في ليكچر ولم ترفع محاضرتك الأولى بعد. اختر السبب بضغطة واحدة، لنصلحه.',
+    options: [['key', 'خطوة تشغيل أستاذك صعبة'], ['nolec', 'لا توجد عندي محاضرة الآن'], ['howto', 'لم أعرف كيف أبدأ'], ['other', 'سبب آخر']],
+    thanks: {
+      key: ['شكرًا لك. هذه الخطوة مرة واحدة فقط، ونمشي معك فيها خطوة خطوة.', 'افتح خطوات التشغيل', 'activate'],
+      nolec: ['شكرًا لك. تجربتك المجانية محفوظة، فارفع محاضرتك متى ما وصلتك.'],
+      howto: ['شكرًا لك. ابدأ برفع ملف محاضرتك، والباقي علينا.', 'ارفع محاضرة', 'upload'],
+      other: ['شكرًا لك. نقرأ كل جواب، ونصلح ما نستطيع.']
+    }
+  },
+  whySub: {
+    title: 'ما الذي منعك من الاشتراك؟',
+    text: 'جرّبت ليكچر على محاضرتك. رأيك يحدد ما نغيّره، فاختر السبب الأقرب:',
+    options: [['price', 'السعر'], ['pay', 'طريقة الدفع'], ['quality', 'النتائج لم تكن كما توقعت'], ['noexam', 'لا يوجد عندي امتحان قريب'], ['bug', 'واجهت مشكلة في التطبيق'], ['other', 'سبب آخر']],
+    thanks: {
+      price: ['شكرًا لك. باقة الأشهر الثلاثة أوفر من الشهرية.', 'اعرض الباقات', 'subscribe'],
+      pay: ['شكرًا لك. نعمل على طرق دفع أسهل.'],
+      quality: ['شكرًا لك. ما كتبته يصل إلينا ونحسّن به النتائج.'],
+      noexam: ['شكرًا لك، ونتمنى لك التوفيق. الاشتراك يبدأ من يوم تفعيله، فاشترك قبل امتحانك بأيام.'],
+      bug: ['شكرًا لك. إن أردت حلّها معك الآن فراسلنا على واتساب.', 'راسلنا على واتساب', 'wa'],
+      other: ['شكرًا لك. نقرأ كل جواب، ونصلح ما نستطيع.']
+    }
+  }
+};
+const WHY_DETAIL = { other: 'اكتب السبب', pay: 'ما طريقة الدفع التي تناسبك؟ (اختياري)', quality: 'ما الذي لم يعجبك؟ (اختياري)', bug: 'ما المشكلة التي واجهتك؟ (اختياري)', key: 'أين توقفت بالضبط؟ (اختياري)' };
+function whyQuestion(hasLectures) {
+  const p = S.profile; if (!p || !S.user) return null;
+  const now = Date.now();
+  const everPaid = (p.subscriptionUntil || 0) > 0 || !!p.lastCode || !!p.lastPass;
+  if (everPaid) return null;
+  const q = !p.trialUsed && !hasLectures ? 'whyUpload' : p.trialUsed ? 'whySub' : null;
+  if (!q || p[q]) return null;
+  if (q === 'whyUpload' && now - (p.createdAt || 0) < 12 * 3600000) return null;
+  if (q === 'whySub' && p.trialAt && now - p.trialAt < 12 * 3600000) return null;
+  if ((LS.get('lecture.whySnooze.' + S.user.uid + '.' + q) || 0) > now) return null;
+  return q;
+}
+function whyCard(q) {
+  const W = WHY[q]; let picked = null;
+  const box = h('div', { class: 'card stack whycard', style: 'margin-top:12px' });
+  const detail = h('textarea', { class: 'input', id: 'whyt', rows: '2', maxlength: '500', style: 'min-height:72px' });
+  const dLabel = h('label', { for: 'whyt', class: 'small' });
+  const dWrap = h('div', { class: 'field', hidden: true }, dLabel, detail);
+  const msg = h('div', { role: 'status' });
+  const send = h('button', { class: 'btn btn-primary', type: 'button', disabled: true, async onclick() {
+    if (!picked) return;
+    if (picked === 'other' && !detail.value.trim()) { msg.textContent = ''; msg.append(h('div', { class: 'err' }, 'اكتب السبب في الخانة.')); detail.focus(); return; }
+    send.disabled = true;
+    const ans = { a: picked, t: detail.value.trim().slice(0, 500), at: Date.now() };
+    try { saved(await Store.set('users', S.user.uid, { [q]: ans }, { merge: true })); setProfile({ [q]: ans }); }
+    catch (e) { msg.textContent = ''; msg.append(errorState(e)); send.disabled = false; return; }
+    const th = W.thanks[picked] || W.thanks.other;
+    box.textContent = '';
+    box.append(h('b', null, th[0]),
+      th[1] ? (th[2] === 'wa'
+        ? h('a', { class: 'btn btn-soft btn-sm', href: whatsappLink('مشكلة واجهتني في ليكچر:\n' + ans.t), target: '_blank', rel: 'noopener', style: 'align-self:flex-start' }, th[1])
+        : h('a', { class: 'btn btn-soft btn-sm', href: '#/' + th[2], style: 'align-self:flex-start' }, th[1])) : null);
+  } }, 'أرسل');
+  const chips = W.options.map(([k, label]) => h('button', { class: 'chip choice', type: 'button', 'aria-pressed': 'false', onclick(e) {
+    picked = k; chips.forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget)));
+    dWrap.hidden = !WHY_DETAIL[k]; dLabel.textContent = WHY_DETAIL[k] || ''; send.disabled = false; msg.textContent = '';
+  } }, label));
+  box.append(h('b', { style: 'font-size:var(--fs-md)' }, W.title), h('p', { class: 'small muted', style: 'margin:0' }, W.text),
+    h('div', { class: 'row', style: 'gap:8px' }, chips), dWrap, msg,
+    h('div', { class: 'row' }, send, h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick() { LS.set('lecture.whySnooze.' + S.user.uid + '.' + q, Date.now() + 3 * 86400000); box.remove(); } }, 'ليس الآن')));
+  return box;
+}
 
 /* ============================== SCREEN 1: WELCOME, PROFILE, ACTIVATION ============================== */
 const inAppBrowser = () => /Instagram|FBAN|FBAV|FB_IAB|FBIOS|Snapchat|TikTok|musical_ly|Line\//i.test(navigator.userAgent || '');
@@ -3154,7 +3255,7 @@ function screenActivate(first) {
     try {
       const ok = await AIX.validateKey(code); msg.textContent = '';
       if (!ok) { lastErr = 'الرمز غير صحيح'; msg.append(h('div', { class: 'err' }, 'الرمز غير صحيح. تأكد أنك نسخته كاملًا من صفحة التفعيل.')); return; }
-      S.aiKey = code; LS.set('lecture.k.' + S.user.uid, code);
+      S.aiKey = code; LS.set('lecture.k.' + S.user.uid, code); Track.key();
       try { saved(await Store.set('secrets', S.user.uid, { k: code, updatedAt: Date.now() })); } catch (e) { /* kept on this device */ }
       doneBox.textContent = '';
       const back = LS.get('lecture.afterActivate'); LS.set('lecture.afterActivate', null);
@@ -3278,6 +3379,7 @@ async function screenHome() {
   const v = frame({ title: 'محاضراتي', nav: 'home' });
   v.append(statusCard());
   const pc = pendingCodeCard(); if (pc) v.append(pc);
+  const whySlot = h('div'); v.append(whySlot);
   const up = h('button', { class: 'btn btn-primary btn-big btn-block', type: 'button', style: 'margin-top:16px', onclick() { if (canUpload()) go('upload'); else go('account'); } }, icon('upload', 24), 'ارفع محاضرة');
   const feature = (route, ic, title, text) => h('a', { class: 'card feature', href: '#/' + route }, h('span', { class: 'mi' }, icon(ic, 24)), h('span', { class: 'meta' }, h('b', null, title), h('span', { class: 'small muted' }, text)), h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('back', 20)));
   const galTop = h('div'), galEnd = h('div');
@@ -3297,6 +3399,7 @@ async function screenHome() {
     list.textContent = ''; list.append(skeleton(3));
     try {
       const ls = await getLectures(force); list.textContent = ''; galTop.textContent = ''; galEnd.textContent = '';
+      whySlot.textContent = ''; const wq = whyQuestion(ls.length > 0); if (wq) whySlot.append(whyCard(wq));
       if (!ls.length) galTop.append(h('div', { style: 'margin-top:20px' }, methodsGallery()));
       else galEnd.append(h('details', { class: 'allm galmore' }, h('summary', null, h('span', null, 'تعرّف على الطرق الـ' + N_MODES()), h('span', { class: 'chip' }, String(Object.keys(MODES).length))), methodsGallery(false)));
       if (!ls.length) { list.append(emptyState('file', 'لا توجد محاضرات بعد', 'ارفع ملف محاضرتك (' + READS + ')، وستظهر هنا مع كل ما تنشئه منها.', canUpload() ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => go('upload') }, icon('upload', 20), 'ارفع محاضرتك الأولى') : null)); return; }
@@ -3424,8 +3527,8 @@ async function prepareLecture(lecture, blob, pre, onPages) {
     const upd = { status: 'ready', textJson: JSON.stringify(capTexts(pages)), pageCount: lecture.pageCount || pages.length, errorMsg: '', ocrPages };
     saved(await Store.set('lectures', lecture.id, upd, { merge: true })); Object.assign(lecture, upd); hydrateLecture(lecture); patchLecture(lecture.id, upd);
     if (lecture.isTrial && subState() === 'trial') {
-      saved(await Store.set('users', S.user.uid, { trialUsed: true, trialLectureId: lecture.id }, { merge: true }));
-      setProfile({ trialUsed: true, trialLectureId: lecture.id }); LS.set('lecture.trialDevice', S.user.uid);
+      saved(await Store.set('users', S.user.uid, { trialUsed: true, trialLectureId: lecture.id, trialAt: Date.now() }, { merge: true }));
+      setProfile({ trialUsed: true, trialLectureId: lecture.id, trialAt: Date.now() }); LS.set('lecture.trialDevice', S.user.uid);
     }
     prepInBackground(lecture);
     return lecture;
@@ -3857,7 +3960,7 @@ async function createOutput(lecture, mode, part, opts, onProgress) {
   if (seg) keepSegs(lecture);
   const id = lecture.id + '_' + mode + (seg ? '_s' + seg : '') + '_' + part;
   const doc = { ownerUid: S.user.uid, lectureId: lecture.id, mode, part, seg, contentJson: JSON.stringify(content), translationJson: '', regenCount: 0, lastScore: null, lastTotal: null, studentText: opts.studentText || '', sectionTitle: opts.sectionTitle || '', label: opts.scopeLabel || '', scopePages: opts.scopePages || [], createdAt: Date.now() };
-  saved(await Store.set('outputs', id, doc));
+  saved(await Store.set('outputs', id, doc)); Track.output();
   doc.id = id; doc.content = content;
   (S.outputs[lecture.id] = S.outputs[lecture.id] || []).push(doc);
   return doc;
@@ -4425,6 +4528,48 @@ async function screenWeak() {
   }
 }
 
+/* ---------- Owner panel: where students stop ---------- */
+const DEVICE_AR = { ipad: 'آيباد', iphone: 'آيفون', android: 'أندرويد', desktop: 'حاسبة' };
+function relDay(ms, now) {
+  const d = Math.floor((now - ms) / 86400000);
+  return d <= 0 ? 'اليوم' : d === 1 ? 'أمس' : d === 2 ? 'قبل يومين' : d <= 10 ? 'قبل ' + d + ' أيام' : fmtDate(ms);
+}
+function trackLine(u, now) {
+  if (!u.lastSeen) return h('span', { class: 'muted' }, 'لم يفتح التطبيق منذ بدء التتبّع، فلا نعرف المفتاح والنتائج');
+  return [u.keyOn ? 'المفتاح مفعّل' : 'المفتاح غير مفعّل', 'النتائج: ' + (u.outputs || 0), 'آخر فتح: ' + relDay(u.lastSeen, now),
+    (DEVICE_AR[u.device] || '—') + (u.installed ? ' (على الشاشة الرئيسية)' : '')].join(' • ');
+}
+const whyLabel = (q, a) => ((WHY[q] && WHY[q].options.find(o => o[0] === a)) || [a, a])[1];
+function whyLine(u) {
+  const parts = ['whyUpload', 'whySub'].filter(q => u[q] && u[q].a).map(q => h('div', { class: 'xs', style: 'margin-top:4px' },
+    h('span', { class: 'chip amber' }, (q === 'whySub' ? 'لم يشترك: ' : 'لم يرفع: ') + whyLabel(q, u[q].a)), u[q].t ? h('span', { dir: 'auto' }, ' ' + u[q].t) : null));
+  return parts.length ? h('div', null, parts) : null;
+}
+function ownerFunnel(users, now) {
+  const tracked = users.filter(u => u.lastSeen);
+  const uploaded = users.filter(u => u.trialUsed || (u.subscriptionUntil || 0) > 0).length;
+  const steps = [
+    ['كل الحسابات', users.length, ''],
+    ['فتحوا التطبيق منذ بدء التتبّع', tracked.length, ''],
+    ['منهم فعّلوا المفتاح', tracked.filter(u => u.keyOn).length, 'of'],
+    ['منهم أنشؤوا نتيجة واحدة على الأقل', tracked.filter(u => (u.outputs || 0) > 0).length, 'of'],
+    ['رفعوا محاضرة (من كل الحسابات)', uploaded, ''],
+    ['مشتركون الآن', users.filter(u => (u.subscriptionUntil || 0) > now).length, '']];
+  const devs = {}; tracked.forEach(u => { const k = u.device || 'desktop'; devs[k] = devs[k] || [0, 0]; devs[k][0]++; if (u.installed) devs[k][1]++; });
+  const answers = (q) => {
+    const rows = users.filter(u => u[q] && u[q].a); if (!rows.length) return null;
+    const count = {}; rows.forEach(u => { count[u[q].a] = (count[u[q].a] || 0) + 1; });
+    return h('div', { class: 'stack', style: 'margin-top:8px' }, h('b', { class: 'small' }, (q === 'whySub' ? 'لماذا لم يشتركوا؟' : 'لماذا لم يرفعوا محاضرة؟') + ' (' + rows.length + ')'),
+      h('div', { class: 'row', style: 'gap:6px' }, Object.entries(count).sort((a, b) => b[1] - a[1]).map(([a, n]) => h('span', { class: 'chip' }, whyLabel(q, a) + ': ' + n))),
+      rows.filter(u => u[q].t).map(u => h('div', { class: 'xs', dir: 'auto' }, '«' + u[q].t + '» — ' + (u.displayName || u.email || ''))));
+  };
+  return h('div', { class: 'card stack', style: 'margin-top:16px' }, h('h3', { style: 'margin:0' }, 'أين يتوقف الطلاب'),
+    h('div', { class: 'stack', style: 'gap:4px' }, steps.map(([label, n, of]) => h('div', { class: 'spread small' }, h('span', null, label), h('b', null, String(n) + (of && tracked.length ? ' (' + Math.round(n * 100 / tracked.length) + '٪)' : ''))))),
+    Object.keys(devs).length ? h('div', { class: 'xs muted' }, 'الأجهزة: ' + Object.entries(devs).map(([k, v]) => (DEVICE_AR[k] || k) + ' ' + v[0] + (v[1] ? ' (منها ' + v[1] + ' على الشاشة الرئيسية)' : '')).join(' • ')) : null,
+    answers('whyUpload'), answers('whySub'),
+    h('p', { class: 'xs muted', style: 'margin:0' }, 'التتبّع بدأ مع الإصدار 2.6: تطبيق كل طالب يكتب على حسابه هو فقط هل فعّل المفتاح، وعدد نتائجه، وآخر فتح، ونوع جهازه، وجوابه عن سؤال التوقف. لا يُقرأ شيء من محاضراته أو نتائجه.'));
+}
+
 /* ============================== SCREEN 8: ACCOUNT (+ owner panel) ============================== */
 // Owner: one code for a group of students. Each account can use it once; it works until its end date, and optionally
 // up to a number of students. The owner can turn it off at any time. Students use it in «حسابي» or from the link.
@@ -4728,6 +4873,9 @@ async function screenAdmin() {
           h('h2', null, 'المشتركون'));
         if (!active.length) pane.append(h('p', { class: 'muted small' }, 'لا يوجد مشترك فعّال الآن.'));
         else pane.append(h('div', { class: 'card flat' }, active.map(u => h('div', { class: 'item', style: 'padding:8px 0;border-bottom:1px solid var(--line)' }, h('div', { class: 'spread' }, t('b', u.displayName || '—'), h('span', { class: 'chip' + (u.subscriptionUntil - now < 5 * DAY_MS ? ' amber' : '') }, 'حتى ' + fmtDate(u.subscriptionUntil))), u.email ? h('div', { class: 'xs muted ltr', dir: 'ltr' }, u.email) : null))));
+        // Where students stop: counted from what each student's own app writes (v2.6 on). Accounts not opened since
+        // then show as unknown for the key, results and last visit.
+        pane.append(ownerFunnel(users, now));
         // Everyone who signed in at least once, newest first, with a button that copies all the emails at once.
         const all = users.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         const emails = [...new Set(all.map(u => (u.email || '').trim()).filter(Boolean))];
@@ -4739,7 +4887,9 @@ async function screenAdmin() {
             return h('div', { class: 'item', style: 'padding:8px 0;border-bottom:1px solid var(--line)' },
               h('div', { class: 'spread' }, t('b', u.displayName || '—'), h('span', { class: 'chip' + st[1] }, st[0])),
               u.email ? h('div', { class: 'xs ltr', dir: 'ltr', style: 'user-select:all' }, u.email) : null,
-              h('div', { class: 'xs muted' }, [u.createdAt ? 'سجّل ' + fmtDate(u.createdAt) : '', u.country ? u.country : '', u.track ? (u.track === 'institute' ? 'معهد صحي' : 'كلية الصيدلة') + (u.stage ? ' • المرحلة ' + u.stage : '') : ''].filter(Boolean).join(' • '))); })));
+              h('div', { class: 'xs muted' }, [u.createdAt ? 'سجّل ' + fmtDate(u.createdAt) : '', u.country ? u.country : '', u.track ? (u.track === 'institute' ? 'معهد صحي' : 'كلية الصيدلة') + (u.stage ? ' • المرحلة ' + u.stage : '') : ''].filter(Boolean).join(' • ')),
+              h('div', { class: 'xs' }, trackLine(u, now)),
+              whyLine(u)); })));
       } catch (e) { pane.textContent = ''; pane.append(errorState(e, P.subs)); }
     },
     price() {
@@ -5067,7 +5217,7 @@ async function screenLab(v, lec, outs) {
       const t0 = Date.now(); const explain = await aiLabExplain(lec, R, list, pairs); if (AIX.liteAt >= t0) explain._lite = true;
       const id = lec.id + '_lab_1';
       const doc = { ownerUid: S.user.uid, lectureId: lec.id, mode: 'lab', part: 1, contentJson: JSON.stringify({ explain, pairs: pairs.map(p => ({ a: p.a.id, b: p.b.id, sim: p.sim })) }), translationJson: '', regenCount: 0, lastScore: null, lastTotal: null, studentText: '', sectionTitle: '', label: '', scopePages: [], createdAt: Date.now() };
-      saved(await Store.set('outputs', id, doc)); doc.id = id; doc.content = JSON.parse(doc.contentJson); (S.outputs[lec.id] = S.outputs[lec.id] || []).push(doc); out = doc;
+      saved(await Store.set('outputs', id, doc)); Track.output(); doc.id = id; doc.content = JSON.parse(doc.contentJson); (S.outputs[lec.id] = S.outputs[lec.id] || []).push(doc); out = doc;
     }
   } catch (e) { body.textContent = ''; body.append(errorState(e, () => screenLab((body.remove(), v), lec, outs))); return; }
   body.textContent = ''; body.append(labView(R, lec, out));

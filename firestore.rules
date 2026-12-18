@@ -1,5 +1,5 @@
 rules_version = '2';
-// Lecture (ليكچر) — Firestore security rules v2.5
+// Lecture (ليكچر) — Firestore security rules v2.6
 // Each student reads and writes only his own documents. The owner (ADMIN UIDs below, same list as ADMIN_UIDS
 // in index.html) manages subscriptions, activation codes and prices. A student cannot extend his own
 // subscription except by redeeming, in the same write, an unused single-student code or a group code he has
@@ -48,9 +48,28 @@ service cloud.firestore {
         && (request.resource.data.subscriptionUntil <= request.time.toMillis() + add
             || request.resource.data.subscriptionUntil <= resource.data.get('subscriptionUntil', 0) + add);
     }
+    // What the student's own app writes for the owner panel (v2.6): counts and his answer, nothing from his lectures.
+    function whyOk(w) {
+      return w is map && w.keys().hasOnly(['a', 't', 'at']) && w.a is string && w.a.size() <= 12
+        && w.get('t', '') is string && w.get('t', '').size() <= 500;
+    }
+    function trackOk(keys) {
+      let d = request.resource.data;
+      return (!keys.hasAny(['keyOn']) || d.keyOn is bool)
+        && (!keys.hasAny(['outputs']) || (d.outputs is int && d.outputs >= 0))
+        && (!keys.hasAny(['lastOutputAt']) || d.lastOutputAt is int)
+        && (!keys.hasAny(['lastSeen']) || d.lastSeen is int)
+        && (!keys.hasAny(['trialAt']) || d.trialAt is int)
+        && (!keys.hasAny(['device']) || (d.device is string && d.device.size() <= 12))
+        && (!keys.hasAny(['installed']) || d.installed is bool)
+        && (!keys.hasAny(['whyUpload']) || whyOk(d.whyUpload))
+        && (!keys.hasAny(['whySub']) || whyOk(d.whySub));
+    }
     function selfUpdateOk(uid) {
       let keys = changed();
-      return keys.hasOnly(['displayName', 'email', 'track', 'stage', 'country', 'trialUsed', 'trialLectureId', 'subscriptionUntil', 'lastCode', 'lastPass'])
+      return keys.hasOnly(['displayName', 'email', 'track', 'stage', 'country', 'trialUsed', 'trialLectureId', 'trialAt', 'subscriptionUntil', 'lastCode', 'lastPass',
+                           'keyOn', 'outputs', 'lastOutputAt', 'lastSeen', 'device', 'installed', 'whyUpload', 'whySub'])
+        && trackOk(keys)
         && (!keys.hasAny(['trialUsed']) || request.resource.data.trialUsed == true)
         && (!keys.hasAny(['subscriptionUntil', 'lastCode', 'lastPass'])
             || (keys.hasAny(['lastCode']) && !keys.hasAny(['lastPass']) && redeemOk(uid))
