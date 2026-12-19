@@ -1,5 +1,5 @@
 rules_version = '2';
-// Lecture (ليكچر) — Firestore security rules v2.6
+// Lecture (ليكچر) — Firestore security rules v2.7
 // Each student reads and writes only his own documents. The owner (ADMIN UIDs below, same list as ADMIN_UIDS
 // in index.html) manages subscriptions, activation codes and prices. A student cannot extend his own
 // subscription except by redeeming, in the same write, an unused single-student code or a group code he has
@@ -63,12 +63,16 @@ service cloud.firestore {
         && (!keys.hasAny(['device']) || (d.device is string && d.device.size() <= 12))
         && (!keys.hasAny(['installed']) || d.installed is bool)
         && (!keys.hasAny(['whyUpload']) || whyOk(d.whyUpload))
-        && (!keys.hasAny(['whySub']) || whyOk(d.whySub));
+        && (!keys.hasAny(['whySub']) || whyOk(d.whySub))
+        && (!keys.hasAny(['whyKey']) || whyOk(d.whyKey))
+        && (!keys.hasAny(['keyAt']) || d.keyAt is int)
+        && (!keys.hasAny(['asked']) || (d.asked is map && d.asked.size() <= 6))
+        && (!keys.hasAny(['referredBy']) || (d.referredBy is string && d.referredBy.size() <= 120));
     }
     function selfUpdateOk(uid) {
       let keys = changed();
       return keys.hasOnly(['displayName', 'email', 'track', 'stage', 'country', 'trialUsed', 'trialLectureId', 'trialAt', 'subscriptionUntil', 'lastCode', 'lastPass',
-                           'keyOn', 'outputs', 'lastOutputAt', 'lastSeen', 'device', 'installed', 'whyUpload', 'whySub'])
+                           'keyOn', 'keyAt', 'outputs', 'lastOutputAt', 'lastSeen', 'device', 'installed', 'whyUpload', 'whySub', 'whyKey', 'asked', 'referredBy'])
         && trackOk(keys)
         && (!keys.hasAny(['trialUsed']) || request.resource.data.trialUsed == true)
         && (!keys.hasAny(['subscriptionUntil', 'lastCode', 'lastPass'])

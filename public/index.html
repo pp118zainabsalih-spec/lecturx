@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.6 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.7 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -212,6 +212,25 @@ dialog::backdrop{background:rgba(20,30,25,.45)}
 .dropzone{display:flex;flex-direction:column;align-items:center;gap:var(--s2);border:2px dashed var(--line-strong);border-radius:var(--r-lg);padding:var(--s6) var(--s4);text-align:center;background:var(--surface);cursor:pointer}
 .dropzone:focus-within{box-shadow:var(--focus)}
 .pdfhelp{margin-top:var(--s2);font-size:var(--fs-sm);color:var(--muted)}
+.chatwrap{position:fixed;inset:0;z-index:130}
+.chatback{position:absolute;inset:0;background:rgba(10,25,18,.35)}
+.chatsheet{position:absolute;left:0;right:0;bottom:0;margin:0 auto;max-width:560px;max-height:82vh;max-height:82dvh;display:flex;flex-direction:column;background:var(--bg);border-radius:20px 20px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.28);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+.chathead{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.chathead b{flex:1;font-size:var(--fs-md)}
+.chatbody{overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:12px 2px}
+.bub{max-width:86%;padding:10px 14px;border-radius:16px;line-height:1.6;font-size:var(--fs-sm)}
+.bub.them{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-start-start-radius:6px}
+.bub.me{align-self:flex-end;background:var(--primary);color:var(--on-primary);border-start-end-radius:6px}
+.bub.typing{display:flex;gap:4px;align-items:center;padding:12px 16px}
+.bub.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:dot 1s infinite ease-in-out}
+.bub.typing i:nth-child(2){animation-delay:.15s}.bub.typing i:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.bub.typing i{animation:none}}
+.bubact{align-self:flex-start;margin-top:2px}
+.chatchips{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
+.chatreply{align-self:stretch}
+.chatlater{align-self:center;margin-top:4px}
+.iglink{font-weight:700;font-size:var(--fs-md);color:var(--primary);text-decoration:underline;align-self:flex-start}
 .chip.choice{border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);cursor:pointer;min-height:44px;padding:8px 14px;font:inherit;font-size:var(--fs-sm)}
 .chip.choice[aria-pressed="true"]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
 .pdfhelp summary{cursor:pointer;color:var(--primary);font-weight:600;min-height:44px;display:flex;align-items:center}
@@ -518,7 +537,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.6</footer>
+  <footer class="ver" id="ver">ليكچر v2.7</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -527,7 +546,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.6' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.7' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -2924,9 +2943,10 @@ function plans() {
 }
 const usd = (n) => h('bdi', { dir: 'ltr' }, '$' + n);
 const planPrice = (pl) => pl.usd != null ? usd(pl.usd) : fmtIQD(pl.price);
-function subscribeText(pl) {
+function subscribeText(pl, referrer) {
   const p = S.profile || {};
   const lines = ['مرحبًا، أريد تفعيل اشتراكي في ليكچر.'];
+  if (referrer) lines.push('نصحني بليكچر: ' + referrer);
   if (pl) lines.push('الباقة: ' + pl.label + ' — ' + (pl.usd != null ? '$' + pl.usd : fmtIQD(pl.price)));
   if (pl && pl.usd != null) lines.push('طريقة الدفع: ويسترن يونيون، الاستلام في العراق بالدينار العراقي', 'رقم الحوالة MTCN: ', 'البلد: ' + (p.country || ''));
   lines.push('الاسم: ' + (p.displayName || ''), 'البريد المسجّل في التطبيق: ' + (p.email || ''), '', pl && pl.usd != null ? 'أرفقت صورة إيصال الحوالة.' : 'أرفقت صورة الدفع.');
@@ -2967,15 +2987,26 @@ function screenSubscribe() {
         pl.save > 0 ? h('span', { class: 'xs plan-save' }, 'توفّر ', pl.usd != null ? usd(pl.save) : fmtIQD(pl.save)) : null));
     }
     payBox.textContent = ''; payBox.append(payHow(sel));
-    send.href = whatsappLink(subscribeText(sel));
+    send.href = whatsappLink(subscribeText(sel, refOk()));
   };
+  // Who recommended the app: his email goes in the payment message and on this student's account, so the owner can
+  // give the friend his free month.
+  const refIn = h('input', { class: 'input ltr', id: 'refby', type: 'email', dir: 'ltr', autocomplete: 'off', placeholder: 'friend@gmail.com', value: p.referredBy || '' });
+  const refOk = () => { const v = refIn.value.trim().toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) && v !== String(p.email || '').toLowerCase() ? v : ''; };
+  refIn.addEventListener('input', () => { send.href = whatsappLink(subscribeText(sel, refOk())); });
+  send.addEventListener('click', () => { const r = refOk(); if (r && r !== p.referredBy) Track.put({ referredBy: r }); });
+  const refField = h('div', { class: 'field', style: 'margin-top:16px' }, h('label', { for: 'refby' }, 'من نصحك بليكچر؟ اكتب بريده (اختياري)'), refIn,
+    h('p', { class: 'xs muted', style: 'margin:4px 0 0' }, 'يحصل صديقك على شهر مجاني بعد تفعيل اشتراكك.'));
   v.append(cards, h('p', { class: 'xs muted', style: 'margin:8px 0 0' }, 'الأسعار حسب بلدك: ' + (p.country || 'العراق') + '. ', h('a', { href: '#/profile' }, 'غيّر بلدك')),
-    payBox, send,
+    payBox, refField, send,
     h('p', { class: 'small muted' }, 'بعد التأكد من الدفع يُفعَّل اشتراكك على بريدك المسجّل، ويظهر لك مباشرة دون أي كود.'),
-    h('button', { class: 'btn btn-ghost btn-block', type: 'button', onclick: () => go('account') }, 'عندي كود تفعيل'));
+    h('button', { class: 'btn btn-ghost btn-block', type: 'button', onclick: () => go('account') }, 'عندي كود تفعيل'),
+    referCard());
   draw();
+  Chat.maybe('refer', 'subscribe', 600);
 }
 function lockedState(text) {
+  Chat.maybe('whySub', 'locked', 900);
   return h('div', { class: 'state' }, h('div', { class: 'ico' }, icon('lock', 30)), h('h3', null, 'تكمل مع الاشتراك'), h('p', { class: 'muted' }, text || 'استعملت تجربتك المجانية. اشترك لتتابع بلا حدود.'),
     subscribeBtn('اعرض الباقات'),
     h('button', { class: 'btn btn-ghost', type: 'button', onclick: () => go('account') }, 'عندي كود تفعيل'));
@@ -3031,7 +3062,10 @@ async function route() {
   if (Update.apply()) return;
   Update.check();
   Ask.unmount();
+  const prevRoute = S.route && S.route.name;
   const r = parseHash(); S.route = r;
+  if (prevRoute === 'subscribe' && r.name !== 'subscribe') Chat.maybe('whySub', 'subscribe', 900);
+  if (prevRoute === 'activate' && r.name !== 'activate' && !S.aiKey) Chat.maybe('whyKey', 'left', 900);
   if (!S.authReady) return;
   if (!S.user) return screenWelcome();
   if (!S.profile) return;
@@ -3087,82 +3121,169 @@ const Track = {
     if (now - (p.lastSeen || 0) < 6 * 3600000 && p.device === device && p.installed === installed && p.keyOn === keyOn) return;
     this.put({ lastSeen: now, device, installed, keyOn });
   },
-  key() { if (S.profile && S.profile.keyOn !== true) this.put({ keyOn: true }); },
+  key() { if (S.profile && (S.profile.keyOn !== true || !S.profile.keyAt)) this.put({ keyOn: true, keyAt: S.profile.keyAt || Date.now() }); },
   output() { if (S.profile) this.put({ outputs: (Number(S.profile.outputs) || 0) + 1, lastOutputAt: Date.now() }); }
 };
 
-/* ---------- "What stopped you?": one question on the home screen ----------
-   Asked once, on a later visit (12 hours or more after signing up, or after the trial lecture), only of students who
-   never subscribed: those who have not uploaded a lecture, and those who tried and did not subscribe. «ليس الآن»
-   hides it for 3 days. The answer is saved on the student's account and shown in the owner panel. */
-const WHY = {
-  whyUpload: {
-    title: 'ما الذي أوقفك؟',
-    text: 'سجّلت في ليكچر ولم ترفع محاضرتك الأولى بعد. اختر السبب بضغطة واحدة، لنصلحه.',
-    options: [['key', 'خطوة تشغيل أستاذك صعبة'], ['nolec', 'لا توجد عندي محاضرة الآن'], ['howto', 'لم أعرف كيف أبدأ'], ['other', 'سبب آخر']],
-    thanks: {
-      key: ['شكرًا لك. هذه الخطوة مرة واحدة فقط، ونمشي معك فيها خطوة خطوة.', 'افتح خطوات التشغيل', 'activate'],
-      nolec: ['شكرًا لك. تجربتك المجانية محفوظة، فارفع محاضرتك متى ما وصلتك.'],
-      howto: ['شكرًا لك. ابدأ برفع ملف محاضرتك، والباقي علينا.', 'ارفع محاضرة', 'upload'],
-      other: ['شكرًا لك. نقرأ كل جواب، ونصلح ما نستطيع.']
-    }
-  },
+/* ---------- «فريق الدعم وياك خطوة بخطوة»: a short chat at the moment a student stops ----------
+   Shown in the same visit, where the student stops: when his trial ends (a locked method, a second upload, or leaving
+   the plans without paying), when he is stuck on the key step, or when his key is on but he has uploaded nothing.
+   Each question appears at most twice per account, once per visit; «مو هسه» closes it. Answers, when and where it
+   appeared, and whether it was put off are saved on the student's own account for the owner panel. */
+const SUPPORT_NAME = 'فريق الدعم وياك خطوة بخطوة';
+const IG_HANDLE = 'lecture.rx';
+const BOOT_AT = Date.now();
+const firstName = () => String((S.profile && S.profile.displayName) || '').trim().split(/\s+/)[0] || '';
+const everPaid = (p) => (p.subscriptionUntil || 0) > 0 || !!p.lastCode || !!p.lastPass;
+function trialSubject() { const p = S.profile || {}; const l = (S.lectures || []).find(x => x.id === p.trialLectureId); return l && l.subject && l.subject !== '~' ? l.subject : ''; }
+function priceLine() {
+  const list = plans(), lo = list[0], hi = list.find(x => x.best) || list[list.length - 1];
+  if (lo.usd == null) { const per = Math.round(hi.price / (hi.days / 30) / 250) * 250; return 'نفهمك، وعلى هذا سوينا باقة ' + hi.label + ' بـ ' + fmtIQD(hi.price) + '، يعني ' + fmtIQD(per) + ' بالشهر بدل ' + fmtIQD(lo.price); }
+  return 'نفهمك، وعلى هذا سوينا باقة ' + hi.label + ': توفّرلك $' + hi.save + ' عن باقتين قصار';
+}
+const WA_SUPPORT = (why) => whatsappLink('هلا فريق ليكچر\n' + why + '\nالبريد: ' + ((S.profile && S.profile.email) || ''));
+// Each chat: the opening lines, the replies the student can tap (in his words), and what the team answers to each.
+// ask: the team asks for a few words before answering (need: the words are required). act: one button under the answer.
+const CHATS = {
   whySub: {
-    title: 'ما الذي منعك من الاشتراك؟',
-    text: 'جرّبت ليكچر على محاضرتك. رأيك يحدد ما نغيّره، فاختر السبب الأقرب:',
-    options: [['price', 'السعر'], ['pay', 'طريقة الدفع'], ['quality', 'النتائج لم تكن كما توقعت'], ['noexam', 'لا يوجد عندي امتحان قريب'], ['bug', 'واجهت مشكلة في التطبيق'], ['other', 'سبب آخر']],
-    thanks: {
-      price: ['شكرًا لك. باقة الأشهر الثلاثة أوفر من الشهرية.', 'اعرض الباقات', 'subscribe'],
-      pay: ['شكرًا لك. نعمل على طرق دفع أسهل.'],
-      quality: ['شكرًا لك. ما كتبته يصل إلينا ونحسّن به النتائج.'],
-      noexam: ['شكرًا لك، ونتمنى لك التوفيق. الاشتراك يبدأ من يوم تفعيله، فاشترك قبل امتحانك بأيام.'],
-      bug: ['شكرًا لك. إن أردت حلّها معك الآن فراسلنا على واتساب.', 'راسلنا على واتساب', 'wa'],
-      other: ['شكرًا لك. نقرأ كل جواب، ونصلح ما نستطيع.']
-    }
+    title: 'لماذا لم يشتركوا؟', gift: true,
+    opening: () => ['هلا' + (firstName() ? ' ' + firstName() : ''),
+      'شفنا إنك جربت ليكچر' + (trialSubject() ? ' على محاضرة ' + trialSubject() : '') + '، وخلصت تجربتك المجانية',
+      'قبل لا تطلع، نريد نسمع منك بصراحة: شنو اللي مخليك تتردد؟'],
+    options: [
+      ['price', 'السعر شوية عالي عليّ', { reply: () => priceLine(), act: ['شوف الباقات', 'plans'] }],
+      ['pay', 'الدفع صعب عليّ', { reply: () => 'هاي علينا. دزلنا على واتساب شنو الطريقة اللي تناسبك، ونفعّلك بنفسنا', act: ['راسلنا على واتساب', 'wa', 'أريد أشترك بس طريقة الدفع صعبة عليّ. الطريقة اللي تناسبني: '] }],
+      ['quality', 'النتائج ما كانت مثل ما توقعت', { ask: 'هذا أهم شي نريد نعرفه. اكتبلنا أي طريقة ما عجبتك وليش', reply: () => 'وصلتنا، ونشتغل عليها' }],
+      ['noexam', 'ما عندي امتحان قريب', { reply: () => 'منطقي. محاضراتك ونتايجها تبقى محفوظة إلك، فارجع قبل امتحانك بأسبوع وكمّل عليها' }],
+      ['bug', 'صارت عندي مشكلة بالتطبيق', { ask: 'آسفين على هذا. اكتبلنا شنو صار', reply: () => 'وصلتنا. وإذا تريد نحلها وياك هسه، دزلنا على واتساب', act: ['راسلنا على واتساب', 'wa', 'صارت عندي مشكلة بالتطبيق: '] }],
+      ['other', 'شي ثاني', { ask: 'اكتبلنا شنو اللي بخاطرك', need: true, reply: () => 'وصلتنا، وشكرًا لصراحتك' }]]
+  },
+  whyKey: {
+    title: 'أين توقفوا في خطوة التفعيل؟',
+    opening: () => ['هلا' + (firstName() ? ' ' + firstName() : ''), 'هاي الخطوة الوحيدة اللي تحتاج شوية صبر، ومرة وحدة بس', 'وين وقفت؟'],
+    options: [
+      ['nopage', 'صفحة غوغل ما انفتحت', { reply: () => 'افتح ليكچر من سفاري أو كروم، مو من داخل إنستغرام، وادخل بحساب جيميل شخصي. وإذا طلعتلك صفحة خطأ مثل 404، ارجع واضغط افتح صفحة التفعيل مرة ثانية', act: ['ساعدونا على واتساب', 'wa', 'وقفت بخطوة التفعيل: صفحة غوغل ما انفتحت'] }],
+      ['nocode', 'ما لكيت الرمز', { reply: () => 'بصفحة غوغل اضغط الزر المحاط بالدائرة بالصورة اللي بالخطوة الثالثة، وانسخ الرمز اللي يطلع. وإذا لكيت رمز جاهز بالقائمة، انسخه هو', act: ['ساعدونا على واتساب', 'wa', 'وقفت بخطوة التفعيل: ما لكيت الرمز'] }],
+      ['reject', 'لصقت الرمز وما قبله', { reply: () => 'انسخه كامل مرة ثانية من زر النسخ اللي جنبه، لا تنسخه بإيدك، وبعدها اضغط الصق الرمز', act: ['ساعدونا على واتساب', 'wa', 'وقفت بخطوة التفعيل: لصقت الرمز وما قبله'] }],
+      ['account', 'حسابي ما يقبل', { reply: () => 'حسابات الجامعة والعمل ممكن تمنع هاي الصفحة. جرّب بحساب جيميل شخصي، لصاحبه 18 سنة أو أكثر', act: ['ساعدونا على واتساب', 'wa', 'وقفت بخطوة التفعيل: حسابي ما يقبل'] }],
+      ['other', 'شي ثاني', { ask: 'اكتبلنا وين وقفت بالضبط', need: true, reply: () => 'وصلتنا. دزلنا على واتساب ونمشي وياك خطوة خطوة', act: ['راسلنا على واتساب', 'wa', 'وقفت بخطوة التفعيل: '] }]]
+  },
+  whyUpload: {
+    title: 'لماذا لم يرفعوا محاضرة؟',
+    opening: () => ['هلا' + (firstName() ? ' ' + firstName() : '') + '، شغّلت أستاذك بس بعدك ما رفعت محاضرة', 'شنو اللي موقفك؟'],
+    options: [
+      ['nolec', 'ما عندي محاضرة هسه', { reply: () => 'تجربتك محفوظة إلك، ارفعها أول ما توصلك' }],
+      ['howto', 'ما عرفت شلون أبدي', { reply: () => 'اضغط ارفع محاضرة واختار أي ملف عندك: بي دي إف أو وورد أو باوربوينت، والباقي علينا', act: ['ارفع محاضرة', 'upload'] }],
+      ['other', 'شي ثاني', { ask: 'اكتبلنا شنو اللي موقفك', need: true, reply: () => 'وصلتنا، وشكرًا إلك' }]]
   }
 };
-const WHY_DETAIL = { other: 'اكتب السبب', pay: 'ما طريقة الدفع التي تناسبك؟ (اختياري)', quality: 'ما الذي لم يعجبك؟ (اختياري)', bug: 'ما المشكلة التي واجهتك؟ (اختياري)', key: 'أين توقفت بالضبط؟ (اختياري)' };
-function whyQuestion(hasLectures) {
-  const p = S.profile; if (!p || !S.user) return null;
-  const now = Date.now();
-  const everPaid = (p.subscriptionUntil || 0) > 0 || !!p.lastCode || !!p.lastPass;
-  if (everPaid) return null;
-  const q = !p.trialUsed && !hasLectures ? 'whyUpload' : p.trialUsed ? 'whySub' : null;
-  if (!q || p[q]) return null;
-  if (q === 'whyUpload' && now - (p.createdAt || 0) < 12 * 3600000) return null;
-  if (q === 'whySub' && p.trialAt && now - p.trialAt < 12 * 3600000) return null;
-  if ((LS.get('lecture.whySnooze.' + S.user.uid + '.' + q) || 0) > now) return null;
-  return q;
+// Old answers (v2.6 card) keep their labels in the owner panel.
+const OLD_LABELS = { key: 'خطوة تشغيل أستاذك صعبة', nolec: 'لا توجد عندي محاضرة الآن', howto: 'لم أعرف كيف أبدأ', price: 'السعر', pay: 'طريقة الدفع', quality: 'النتائج لم تكن كما توقعت', noexam: 'لا يوجد عندي امتحان قريب', bug: 'واجهت مشكلة في التطبيق', other: 'سبب آخر' };
+const Chat = {
+  shown: {},
+  can(q) {
+    const p = S.profile; if (!p || !S.user || this.shown[q] || document.querySelector('.chatsheet')) return false;
+    const n = ((p.asked || {})[q] || {}).n || 0;
+    if (q === 'refer') return n < 1;
+    if (everPaid(p) || p[q] || n >= 2) return false;
+    if (q === 'whySub') return !!p.trialUsed;
+    if (q === 'whyKey') return !S.aiKey;
+    if (q === 'whyUpload') return !!S.aiKey && !p.trialUsed && (!p.keyAt || p.keyAt < BOOT_AT) && !(S.lectures && S.lectures.length);
+    return false;
+  },
+  mark(q, patch) {
+    const p = S.profile, cur = Object.assign({}, (p.asked || {})[q] || {}, patch);
+    Track.put({ asked: Object.assign({}, p.asked || {}, { [q]: cur }) });
+  },
+  maybe(q, where, delay) {
+    if (!this.can(q)) return;
+    setTimeout(() => {
+      if (!this.can(q)) return;
+      this.shown[q] = true;
+      const prev = ((S.profile.asked || {})[q] || {}).n || 0;
+      this.mark(q, { n: prev + 1, at: Date.now(), where });
+      q === 'refer' ? referSheet() : chatSheet(q);
+    }, delay == null ? 700 : delay);
+  }
+};
+function chatShell(onClose) {
+  const body = h('div', { class: 'chatbody', 'aria-live': 'polite' });
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', esc); };
+  const later = () => { close(); if (onClose) onClose(); };
+  const esc = (e) => { if (e.key === 'Escape') later(); };
+  const laterBtn = h('button', { class: 'btn btn-ghost btn-sm chatlater', type: 'button', onclick: later }, 'مو هسه');
+  const wrap = h('div', { class: 'chatwrap' },
+    h('div', { class: 'chatback', onclick: later }),
+    h('section', { class: 'chatsheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': SUPPORT_NAME },
+      h('div', { class: 'chathead' }, logo(30), h('b', null, SUPPORT_NAME), h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'مو هسه', onclick: later }, '✕')),
+      body, laterBtn));
+  document.addEventListener('keydown', esc);
+  document.body.append(wrap);
+  // The team "types" for a moment before each message, as in a chat.
+  const say = (lines) => new Promise(res => {
+    const dots = h('div', { class: 'bub them typing', 'aria-label': 'يكتب' }, h('i'), h('i'), h('i'));
+    body.append(dots); body.scrollTop = body.scrollHeight;
+    setTimeout(() => { dots.remove(); for (const l of [].concat(lines)) body.append(typeof l === 'string' ? h('div', { class: 'bub them' }, l) : l); body.scrollTop = body.scrollHeight; res(); }, 800);
+  });
+  const mine = (t) => { body.append(h('div', { class: 'bub me' }, t)); body.scrollTop = body.scrollHeight; };
+  // Once the student has answered, the button that put it off becomes a plain close.
+  const done = () => { laterBtn.textContent = 'تمام'; };
+  return { body, say, mine, close, wrap, done };
 }
-function whyCard(q) {
-  const W = WHY[q]; let picked = null;
-  const box = h('div', { class: 'card stack whycard', style: 'margin-top:12px' });
-  const detail = h('textarea', { class: 'input', id: 'whyt', rows: '2', maxlength: '500', style: 'min-height:72px' });
-  const dLabel = h('label', { for: 'whyt', class: 'small' });
-  const dWrap = h('div', { class: 'field', hidden: true }, dLabel, detail);
-  const msg = h('div', { role: 'status' });
-  const send = h('button', { class: 'btn btn-primary', type: 'button', disabled: true, async onclick() {
-    if (!picked) return;
-    if (picked === 'other' && !detail.value.trim()) { msg.textContent = ''; msg.append(h('div', { class: 'err' }, 'اكتب السبب في الخانة.')); detail.focus(); return; }
-    send.disabled = true;
-    const ans = { a: picked, t: detail.value.trim().slice(0, 500), at: Date.now() };
-    try { saved(await Store.set('users', S.user.uid, { [q]: ans }, { merge: true })); setProfile({ [q]: ans }); }
-    catch (e) { msg.textContent = ''; msg.append(errorState(e)); send.disabled = false; return; }
-    const th = W.thanks[picked] || W.thanks.other;
-    box.textContent = '';
-    box.append(h('b', null, th[0]),
-      th[1] ? (th[2] === 'wa'
-        ? h('a', { class: 'btn btn-soft btn-sm', href: whatsappLink('مشكلة واجهتني في ليكچر:\n' + ans.t), target: '_blank', rel: 'noopener', style: 'align-self:flex-start' }, th[1])
-        : h('a', { class: 'btn btn-soft btn-sm', href: '#/' + th[2], style: 'align-self:flex-start' }, th[1])) : null);
-  } }, 'أرسل');
-  const chips = W.options.map(([k, label]) => h('button', { class: 'chip choice', type: 'button', 'aria-pressed': 'false', onclick(e) {
-    picked = k; chips.forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget)));
-    dWrap.hidden = !WHY_DETAIL[k]; dLabel.textContent = WHY_DETAIL[k] || ''; send.disabled = false; msg.textContent = '';
+function chatAction(act, close) {
+  if (!act) return null;
+  if (act[1] === 'wa') return h('a', { class: 'btn btn-soft btn-sm bubact', href: WA_SUPPORT(act[2] || ''), target: '_blank', rel: 'noopener' }, icon('whatsapp', 18), act[0]);
+  return h('button', { class: 'btn btn-soft btn-sm bubact', type: 'button', onclick() { close(); go(act[1] === 'plans' ? 'subscribe' : act[1]); } }, act[0]);
+}
+// The thank-you gift is sent by the team in Instagram: the app copies a ready message (Instagram does not let a link
+// fill it in), then opens the conversation with the app's account.
+function giftBubbles() {
+  const email = (S.profile && S.profile.email) || '';
+  const text = 'هلا فريق ليكچر، جاوبت على سؤالكم بالتطبيق وأريد كود هدية اليومين\nبريدي المسجّل: ' + email;
+  return [h('div', { class: 'bub them' }, 'وشكرًا لصراحتك: إلك هدية منا، يومين كاملين على كل محاضراتك'),
+    h('div', { class: 'bub them stack', style: 'gap:6px' }, h('span', null, 'راسلنا هنا ونرسلك كود التفعيل:'),
+      h('a', { class: 'iglink', dir: 'ltr', href: 'https://ig.me/m/' + IG_HANDLE, target: '_blank', rel: 'noopener', onclick() { try { navigator.clipboard.writeText(text); } catch (e) { /* clipboard blocked: the student types it */ } } }, '@' + IG_HANDLE),
+      h('span', { class: 'xs muted' }, 'اضغط على الحساب: تنفتح محادثتنا بإنستغرام والرسالة منسوخة جاهزة، بس الصقها وأرسلها'))];
+}
+function chatSheet(q) {
+  const C = CHATS[q]; let answered = false;
+  const ui = chatShell(() => { if (!answered) Chat.mark(q, { later: true }); });
+  const choices = h('div', { class: 'chips chatchips' });
+  ui.say(C.opening()).then(() => { ui.body.append(choices); ui.body.scrollTop = ui.body.scrollHeight; });
+  const finish = async (key, label, o, text) => {
+    answered = true; ui.done();
+    const ans = { a: key, t: String(text || '').trim().slice(0, 500), at: Date.now() };
+    Track.put({ [q]: ans });
+    await ui.say([o.reply()].concat(o.act ? [chatAction(o.act, ui.close)] : []));
+    if (C.gift) await ui.say(giftBubbles());
+  };
+  for (const [key, label, o] of C.options) choices.append(h('button', { class: 'chip choice', type: 'button', async onclick() {
+    choices.remove(); ui.mine(label);
+    if (!o.ask) return finish(key, label, o, '');
+    await ui.say(o.ask);
+    const ta = h('textarea', { class: 'input', rows: '2', maxlength: '500', 'aria-label': o.ask, style: 'min-height:64px' });
+    const err = h('div', { role: 'alert', class: 'xs', style: 'color:var(--red)' });
+    const send = h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick() {
+      const t = ta.value.trim(); if (o.need && !t) { err.textContent = 'اكتب كلمتين قبل الإرسال'; ta.focus(); return; }
+      box.remove(); if (t) ui.mine(t); finish(key, label, o, t);
+    } }, 'أرسل');
+    const box = h('div', { class: 'stack chatreply' }, ta, err, send);
+    ui.body.append(box); ta.focus(); ui.body.scrollTop = ui.body.scrollHeight;
   } }, label));
-  box.append(h('b', { style: 'font-size:var(--fs-md)' }, W.title), h('p', { class: 'small muted', style: 'margin:0' }, W.text),
-    h('div', { class: 'row', style: 'gap:8px' }, chips), dWrap, msg,
-    h('div', { class: 'row' }, send, h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick() { LS.set('lecture.whySnooze.' + S.user.uid + '.' + q, Date.now() + 3 * 86400000); box.remove(); } }, 'ليس الآن')));
-  return box;
+}
+// Referrals: a month free for every friend who subscribes and writes this student's email.
+const referText = () => 'جرّب ليكچر، تطبيق يدرّسك محاضرات الصيدلة بأكثر من طريقة: ' + location.origin + '\nوإذا اشتركت، اكتب بريدي بخانة "من نصحك بليكچر" حتى آخذ شهر مجاني: ' + ((S.profile && S.profile.email) || '');
+const REFER_LINES = ['كل صديق يشترك بتوصيتك، نفعّلك شهر كامل مجاني', 'بس خلي صديقك يكتب بريدك وهو يشترك، بخانة "من نصحك بليكچر"'];
+function referSheet() {
+  const ui = chatShell(); ui.done();
+  ui.say(['قبل لا تشترك، هاي إلك'].concat(REFER_LINES)).then(() => ui.say(h('div', { class: 'bub them stack', style: 'gap:6px' },
+    h('button', { class: 'btn btn-soft btn-sm bubact', type: 'button', onclick: () => copyText(referText()) }, 'انسخ رسالة لصديقك'),
+    h('span', { class: 'xs muted' }, 'الرسالة بيها رابط ليكچر وبريدك'))));
+}
+function referCard() {
+  return h('div', { class: 'card stack', style: 'margin-top:16px' }, h('b', null, 'انصح صديقك وخذ شهر مجاني'),
+    h('p', { class: 'small muted', style: 'margin:0' }, REFER_LINES.join('. ')),
+    h('button', { class: 'btn btn-soft btn-sm', type: 'button', style: 'align-self:flex-start', onclick: () => copyText(referText()) }, 'انسخ رسالة لصديقك'));
 }
 
 /* ============================== SCREEN 1: WELCOME, PROFILE, ACTIVATION ============================== */
@@ -3247,15 +3368,17 @@ function screenActivate(first) {
   const inp = h('input', { class: 'input ltr', id: 'actcode', dir: 'ltr', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'الصق الرمز هنا' });
   const msg = h('div', { role: 'status' });
   const doneBox = h('div');
-  let lastErr = '';
+  let lastErr = '', fails = 0;
+  // Stuck on this step: two refused codes, or two minutes here without success.
+  const stuckTimer = setTimeout(() => { if (inp.isConnected && !S.aiKey) Chat.maybe('whyKey', 'activate-time', 0); }, 120000);
   const activate = h('button', { class: 'btn btn-primary', type: 'button', async onclick() {
     msg.textContent = ''; const code = inp.value.trim().replace(/\s+/g, '');
     if (code.length < 20) { lastErr = 'الرمز غير مكتمل'; msg.append(h('div', { class: 'err' }, 'الرمز غير مكتمل. انسخه كاملًا ثم الصقه.')); return; }
     activate.disabled = true; msg.append(loadingState('جارٍ التحقق…'));
     try {
       const ok = await AIX.validateKey(code); msg.textContent = '';
-      if (!ok) { lastErr = 'الرمز غير صحيح'; msg.append(h('div', { class: 'err' }, 'الرمز غير صحيح. تأكد أنك نسخته كاملًا من صفحة التفعيل.')); return; }
-      S.aiKey = code; LS.set('lecture.k.' + S.user.uid, code); Track.key();
+      if (!ok) { lastErr = 'الرمز غير صحيح'; msg.append(h('div', { class: 'err' }, 'الرمز غير صحيح. تأكد أنك نسخته كاملًا من صفحة التفعيل.')); if (++fails >= 2) Chat.maybe('whyKey', 'activate-error', 600); return; }
+      S.aiKey = code; LS.set('lecture.k.' + S.user.uid, code); Track.key(); clearTimeout(stuckTimer);
       try { saved(await Store.set('secrets', S.user.uid, { k: code, updatedAt: Date.now() })); } catch (e) { /* kept on this device */ }
       doneBox.textContent = '';
       const back = LS.get('lecture.afterActivate'); LS.set('lecture.afterActivate', null);
@@ -3379,7 +3502,6 @@ async function screenHome() {
   const v = frame({ title: 'محاضراتي', nav: 'home' });
   v.append(statusCard());
   const pc = pendingCodeCard(); if (pc) v.append(pc);
-  const whySlot = h('div'); v.append(whySlot);
   const up = h('button', { class: 'btn btn-primary btn-big btn-block', type: 'button', style: 'margin-top:16px', onclick() { if (canUpload()) go('upload'); else go('account'); } }, icon('upload', 24), 'ارفع محاضرة');
   const feature = (route, ic, title, text) => h('a', { class: 'card feature', href: '#/' + route }, h('span', { class: 'mi' }, icon(ic, 24)), h('span', { class: 'meta' }, h('b', null, title), h('span', { class: 'small muted' }, text)), h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('back', 20)));
   const galTop = h('div'), galEnd = h('div');
@@ -3399,7 +3521,7 @@ async function screenHome() {
     list.textContent = ''; list.append(skeleton(3));
     try {
       const ls = await getLectures(force); list.textContent = ''; galTop.textContent = ''; galEnd.textContent = '';
-      whySlot.textContent = ''; const wq = whyQuestion(ls.length > 0); if (wq) whySlot.append(whyCard(wq));
+      Chat.maybe('whyUpload', 'home', 1200);
       if (!ls.length) galTop.append(h('div', { style: 'margin-top:20px' }, methodsGallery()));
       else galEnd.append(h('details', { class: 'allm galmore' }, h('summary', null, h('span', null, 'تعرّف على الطرق الـ' + N_MODES()), h('span', { class: 'chip' }, String(Object.keys(MODES).length))), methodsGallery(false)));
       if (!ls.length) { list.append(emptyState('file', 'لا توجد محاضرات بعد', 'ارفع ملف محاضرتك (' + READS + ')، وستظهر هنا مع كل ما تنشئه منها.', canUpload() ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => go('upload') }, icon('upload', 20), 'ارفع محاضرتك الأولى') : null)); return; }
@@ -4539,11 +4661,28 @@ function trackLine(u, now) {
   return [u.keyOn ? 'المفتاح مفعّل' : 'المفتاح غير مفعّل', 'النتائج: ' + (u.outputs || 0), 'آخر فتح: ' + relDay(u.lastSeen, now),
     (DEVICE_AR[u.device] || '—') + (u.installed ? ' (على الشاشة الرئيسية)' : '')].join(' • ');
 }
-const whyLabel = (q, a) => ((WHY[q] && WHY[q].options.find(o => o[0] === a)) || [a, a])[1];
-function whyLine(u) {
-  const parts = ['whyUpload', 'whySub'].filter(q => u[q] && u[q].a).map(q => h('div', { class: 'xs', style: 'margin-top:4px' },
-    h('span', { class: 'chip amber' }, (q === 'whySub' ? 'لم يشترك: ' : 'لم يرفع: ') + whyLabel(q, u[q].a)), u[q].t ? h('span', { dir: 'auto' }, ' ' + u[q].t) : null));
+const WHY_KEYS = ['whyKey', 'whyUpload', 'whySub'];
+const WHY_SHORT = { whyKey: 'التفعيل', whyUpload: 'لم يرفع', whySub: 'لم يشترك', refer: 'رسالة التوصية' };
+const WHERE_AR = { locked: 'عند الحد', subscribe: 'بعد صفحة الاشتراك', 'activate-time': 'بعد دقيقتين بخطوة التفعيل', 'activate-error': 'بعد رمزين خاطئين', left: 'بعد ما ترك التفعيل', home: 'بالصفحة الرئيسية' };
+const whyLabel = (q, a) => { const o = CHATS[q] && CHATS[q].options.find(x => x[0] === a); return o ? o[1] : (OLD_LABELS[a] || a); };
+function whyLine(u, now) {
+  const parts = [];
+  for (const q of WHY_KEYS) {
+    const ans = u[q] && u[q].a ? u[q] : null, seen = (u.asked || {})[q];
+    if (ans) parts.push(h('div', { class: 'xs', style: 'margin-top:4px' }, h('span', { class: 'chip amber' }, WHY_SHORT[q] + ': ' + whyLabel(q, ans.a)), ans.t ? h('span', { dir: 'auto' }, ' ' + ans.t) : null));
+    else if (seen) parts.push(h('div', { class: 'xs muted', style: 'margin-top:4px' }, 'سؤال ' + WHY_SHORT[q] + ': ظهر ' + (seen.n > 1 ? 'مرتين' : 'مرة') + '، آخرها ' + relDay(seen.at, now) + (WHERE_AR[seen.where] ? ' ' + WHERE_AR[seen.where] : '') + (seen.later ? '، وأجّله' : '، ولم يجب')));
+  }
+  if (u.referredBy) parts.push(h('div', { class: 'xs', style: 'margin-top:4px' }, 'نصحه بليكچر: ', h('bdi', { dir: 'ltr' }, u.referredBy)));
   return parts.length ? h('div', null, parts) : null;
+}
+// Referrals: for each email students wrote as "who recommended the app", the students who wrote it and whether they
+// have subscribed, so the owner gives that friend a free month for each one who did.
+function referrals(users, now) {
+  const by = {}; users.filter(u => u.referredBy).forEach(u => { (by[u.referredBy] = by[u.referredBy] || []).push(u); });
+  const list = Object.entries(by); if (!list.length) return null;
+  const known = new Set(users.map(u => String(u.email || '').toLowerCase()));
+  return h('div', { class: 'stack', style: 'margin-top:8px' }, h('b', { class: 'small' }, 'التوصيات: شهر مجاني لكل صديق اشترك'),
+    list.map(([mail, us]) => h('div', { class: 'xs' }, h('bdi', { dir: 'ltr' }, mail), known.has(mail) ? '' : ' (ليس له حساب)', ' ← نصح ' + us.length + '، اشترك منهم ' + us.filter(u => (u.subscriptionUntil || 0) > 0).length)));
 }
 function ownerFunnel(users, now) {
   const tracked = users.filter(u => u.lastSeen);
@@ -4557,16 +4696,17 @@ function ownerFunnel(users, now) {
     ['مشتركون الآن', users.filter(u => (u.subscriptionUntil || 0) > now).length, '']];
   const devs = {}; tracked.forEach(u => { const k = u.device || 'desktop'; devs[k] = devs[k] || [0, 0]; devs[k][0]++; if (u.installed) devs[k][1]++; });
   const answers = (q) => {
-    const rows = users.filter(u => u[q] && u[q].a); if (!rows.length) return null;
+    const rows = users.filter(u => u[q] && u[q].a); if (!rows.length && !users.some(u => (u.asked || {})[q])) return null;
     const count = {}; rows.forEach(u => { count[u[q].a] = (count[u[q].a] || 0) + 1; });
-    return h('div', { class: 'stack', style: 'margin-top:8px' }, h('b', { class: 'small' }, (q === 'whySub' ? 'لماذا لم يشتركوا؟' : 'لماذا لم يرفعوا محاضرة؟') + ' (' + rows.length + ')'),
+    const asked = users.filter(u => (u.asked || {})[q]).length;
+    return h('div', { class: 'stack', style: 'margin-top:8px' }, h('b', { class: 'small' }, CHATS[q].title + ' (أجاب ' + rows.length + ' من ' + Math.max(asked, rows.length) + ' ظهر لهم السؤال)'),
       h('div', { class: 'row', style: 'gap:6px' }, Object.entries(count).sort((a, b) => b[1] - a[1]).map(([a, n]) => h('span', { class: 'chip' }, whyLabel(q, a) + ': ' + n))),
       rows.filter(u => u[q].t).map(u => h('div', { class: 'xs', dir: 'auto' }, '«' + u[q].t + '» — ' + (u.displayName || u.email || ''))));
   };
   return h('div', { class: 'card stack', style: 'margin-top:16px' }, h('h3', { style: 'margin:0' }, 'أين يتوقف الطلاب'),
     h('div', { class: 'stack', style: 'gap:4px' }, steps.map(([label, n, of]) => h('div', { class: 'spread small' }, h('span', null, label), h('b', null, String(n) + (of && tracked.length ? ' (' + Math.round(n * 100 / tracked.length) + '٪)' : ''))))),
     Object.keys(devs).length ? h('div', { class: 'xs muted' }, 'الأجهزة: ' + Object.entries(devs).map(([k, v]) => (DEVICE_AR[k] || k) + ' ' + v[0] + (v[1] ? ' (منها ' + v[1] + ' على الشاشة الرئيسية)' : '')).join(' • ')) : null,
-    answers('whyUpload'), answers('whySub'),
+    answers('whyKey'), answers('whyUpload'), answers('whySub'), referrals(users, now),
     h('p', { class: 'xs muted', style: 'margin:0' }, 'التتبّع بدأ مع الإصدار 2.6: تطبيق كل طالب يكتب على حسابه هو فقط هل فعّل المفتاح، وعدد نتائجه، وآخر فتح، ونوع جهازه، وجوابه عن سؤال التوقف. لا يُقرأ شيء من محاضراته أو نتائجه.'));
 }
 
@@ -4712,7 +4852,7 @@ function screenAccount() {
     h('p', { style: 'margin:0' }, s === 'active' ? 'اشتراكك فعّال حتى ' + fmtDate(p.subscriptionUntil) + '.' : s === 'trial' ? 'أنت في التجربة المجانية: محاضرة واحدة، وكل طريقة مرة واحدة.' : 'لا يوجد اشتراك فعّال. ما أنشأته سابقًا يبقى مفتوحًا لك.'),
     h('p', { class: 'small muted', style: 'margin:0' }, inIraq() ? 'من ' + fmtIQD(Math.round(plans()[1].price / 3)) + ' للشهر.' : 'باقات 3 و6 أشهر.'),
     subscribeBtn(s === 'active' ? 'جدّد اشتراكك' : 'اعرض الباقات', 'btn-primary btn-block'),
-    h('div', { class: 'field' }, h('label', { for: 'code' }, 'عندك كود؟'), h('div', { class: 'calc-in' }, codeIn, redeemBtn)), cmsg));
+    h('div', { class: 'field' }, h('label', { for: 'code' }, 'عندك كود؟'), h('div', { class: 'calc-in' }, codeIn, redeemBtn)), cmsg), referCard());
   v.append(h('h2', null, 'التفعيل'), h('div', { class: 'card spread' }, h('span', { class: 'row' }, S.aiKey ? h('span', { class: 'chip green' }, icon('check', 14), 'حسابك مفعّل') : h('span', { class: 'chip red' }, 'غير مفعّل')),
     h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => go('activate') }, S.aiKey ? 'أعد التفعيل' : 'فعّل الآن')));
   if (S.isAdmin) v.append(h('button', { class: 'btn btn-soft btn-block', type: 'button', style: 'margin-top:16px', onclick: () => go('admin') }, icon('shield', 20), 'لوحة المالكة'));
@@ -4889,7 +5029,7 @@ async function screenAdmin() {
               u.email ? h('div', { class: 'xs ltr', dir: 'ltr', style: 'user-select:all' }, u.email) : null,
               h('div', { class: 'xs muted' }, [u.createdAt ? 'سجّل ' + fmtDate(u.createdAt) : '', u.country ? u.country : '', u.track ? (u.track === 'institute' ? 'معهد صحي' : 'كلية الصيدلة') + (u.stage ? ' • المرحلة ' + u.stage : '') : ''].filter(Boolean).join(' • ')),
               h('div', { class: 'xs' }, trackLine(u, now)),
-              whyLine(u)); })));
+              whyLine(u, now)); })));
       } catch (e) { pane.textContent = ''; pane.append(errorState(e, P.subs)); }
     },
     price() {
