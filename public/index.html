@@ -5030,6 +5030,13 @@ async function screenAdmin() {
         pane.append(h('div', { class: 'spread', style: 'margin-top:24px' }, h('h2', { style: 'margin:0' }, 'كل المسجّلين (' + all.length + ')'),
           emails.length ? h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => copyText(emails.join('\n')) }, icon('copy', 18), 'انسخ كل الإيميلات') : null),
           h('p', { class: 'xs muted' }, 'كل من سجّل الدخول مرة واحدة على الأقل، الأحدث أولًا.'),
+          // Emails for a come-back message: only students the support chat will still greet on return
+          // (trial used, never paid, not answered, asked fewer than twice), so the message's promise holds.
+          (() => { const back = [...new Set(all.filter(u => !ADMIN_UIDS.includes(u.id) && u.trialUsed && !everPaid(u) && !u.whySub && (((u.asked || {}).whySub || {}).n || 0) < 2)
+              .map(u => (u.email || '').trim()).filter(Boolean))];
+            return back.length ? h('div', { class: 'card flat stack', style: 'margin-bottom:12px' },
+              h('button', { class: 'btn btn-soft btn-sm', type: 'button', style: 'align-self:flex-start', onclick: () => copyText(back.join('\n')) }, icon('copy', 18), 'انسخ إيميلات من جرّب ولم يشترك قط (' + back.length + ')'),
+              h('p', { class: 'xs muted', style: 'margin:0' }, 'هؤلاء فقط تظهر لهم رسالة فريق الدعم وهدية اليومين عند رجوعهم. ضعها في خانة النسخة المخفية (Bcc) حتى لا يرى أحد بريد غيره.')) : null; })(),
           h('div', { class: 'card flat' }, all.map(u => { const st = status(u);
             return h('div', { class: 'item', style: 'padding:8px 0;border-bottom:1px solid var(--line)' },
               h('div', { class: 'spread' }, t('b', u.displayName || '—'), h('span', { class: 'chip' + st[1] }, st[0])),
