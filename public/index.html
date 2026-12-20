@@ -3271,19 +3271,17 @@ function chatSheet(q) {
     ui.body.append(box); ta.focus(); ui.body.scrollTop = ui.body.scrollHeight;
   } }, label));
 }
-// Referrals: a month free for every friend who subscribes and writes this student's email.
-const referText = () => 'جرّب ليكچر، تطبيق يدرّسك محاضرات الصيدلة بأكثر من طريقة: ' + location.origin + '\nوإذا اشتركت، اكتب بريدي بخانة "من نصحك بليكچر" حتى آخذ شهر مجاني: ' + ((S.profile && S.profile.email) || '');
-const REFER_LINES = ['كل صديق يشترك بتوصيتك، نفعّلك شهر كامل مجاني', 'بس خلي صديقك يكتب بريدك وهو يشترك، بخانة "من نصحك بليكچر"'];
+// Referrals: a free month, after subscribing, for every friend who subscribes on this student's word and writes his
+// email. Worded so it never reads as "recommend instead of subscribing".
+const REFER_HOW = 'بس خلي صديقك يكتب بريدك بخانة "من نصحك بليكچر" وهو يشترك';
 function referSheet() {
   const ui = chatShell(); ui.done();
-  ui.say(['قبل لا تشترك، هاي إلك'].concat(REFER_LINES)).then(() => ui.say(h('div', { class: 'bub them stack', style: 'gap:6px' },
-    h('button', { class: 'btn btn-soft btn-sm bubact', type: 'button', onclick: () => copyText(referText()) }, 'انسخ رسالة لصديقك'),
-    h('span', { class: 'xs muted' }, 'الرسالة بيها رابط ليكچر وبريدك'))));
+  ui.say(['بعد ما تشترك، عدنا إلك هدية', 'إذا نصحت صديق أو صديقة بليكچر، وقرر يشترك هو هم', 'تقديرًا لثقتك بينا، نفعّلك شهر كامل مجاني', REFER_HOW]);
 }
 function referCard() {
-  return h('div', { class: 'card stack', style: 'margin-top:16px' }, h('b', null, 'انصح صديقك وخذ شهر مجاني'),
-    h('p', { class: 'small muted', style: 'margin:0' }, REFER_LINES.join('. ')),
-    h('button', { class: 'btn btn-soft btn-sm', type: 'button', style: 'align-self:flex-start', onclick: () => copyText(referText()) }, 'انسخ رسالة لصديقك'));
+  return h('div', { class: 'card stack', style: 'margin-top:16px' }, h('b', null, 'هدية المشتركين: شهر مجاني لكل صديق يشترك بتوصيتك'),
+    h('p', { class: 'small muted', style: 'margin:0' }, 'إذا نصحت صديق أو صديقة بليكچر وقرر يشترك هو هم، نفعّلك شهر كامل مجاني تقديرًا لثقتك بينا'),
+    h('p', { class: 'small muted', style: 'margin:0' }, REFER_HOW));
 }
 
 /* ============================== SCREEN 1: WELCOME, PROFILE, ACTIVATION ============================== */
@@ -4701,7 +4699,7 @@ function ownerFunnel(users, now) {
     const asked = users.filter(u => (u.asked || {})[q]).length;
     return h('div', { class: 'stack', style: 'margin-top:8px' }, h('b', { class: 'small' }, CHATS[q].title + ' (أجاب ' + rows.length + ' من ' + Math.max(asked, rows.length) + ' ظهر لهم السؤال)'),
       h('div', { class: 'row', style: 'gap:6px' }, Object.entries(count).sort((a, b) => b[1] - a[1]).map(([a, n]) => h('span', { class: 'chip' }, whyLabel(q, a) + ': ' + n))),
-      rows.filter(u => u[q].t).map(u => h('div', { class: 'xs', dir: 'auto' }, '«' + u[q].t + '» — ' + (u.displayName || u.email || ''))));
+      rows.filter(u => u[q].t).map(u => h('div', { class: 'xs', dir: 'auto' }, '"' + u[q].t + '" — ' + (u.displayName || u.email || ''))));
   };
   return h('div', { class: 'card stack', style: 'margin-top:16px' }, h('h3', { style: 'margin:0' }, 'أين يتوقف الطلاب'),
     h('div', { class: 'stack', style: 'gap:4px' }, steps.map(([label, n, of]) => h('div', { class: 'spread small' }, h('span', null, label), h('b', null, String(n) + (of && tracked.length ? ' (' + Math.round(n * 100 / tracked.length) + '٪)' : ''))))),
