@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.7 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.8 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -537,7 +537,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.7</footer>
+  <footer class="ver" id="ver">ليكچر v2.8</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -546,7 +546,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.7' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.8' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -3147,9 +3147,14 @@ const WA_SUPPORT = (why) => whatsappLink('هلا فريق ليكچر\n' + why + 
 const CHATS = {
   whySub: {
     title: 'لماذا لم يشتركوا؟', gift: true,
-    opening: () => ['هلا' + (firstName() ? ' ' + firstName() : ''),
-      'شفنا إنك جربت ليكچر' + (trialSubject() ? ' على محاضرة ' + trialSubject() : '') + '، وخلصت تجربتك المجانية',
-      'قبل لا تطلع، نريد نسمع منك بصراحة: شنو اللي مخليك تتردد؟'],
+    // 'return' = first open of a later visit after the trial; any other moment = the student just hit the limit.
+    opening: (where) => where === 'return'
+      ? ['هلا' + (firstName() ? ' ' + firstName() : '') + '، نورت ليكچر من جديد',
+        'شفنا إنك جربته' + (trialSubject() ? ' على محاضرة ' + trialSubject() : '') + '، وخلصت تجربتك المجانية',
+        'نريد نسمع منك بصراحة: شنو اللي مخليك تتردد؟']
+      : ['هلا' + (firstName() ? ' ' + firstName() : ''),
+        'شفنا إنك جربت ليكچر' + (trialSubject() ? ' على محاضرة ' + trialSubject() : '') + '، وخلصت تجربتك المجانية',
+        'قبل لا تطلع، نريد نسمع منك بصراحة: شنو اللي مخليك تتردد؟'],
     options: [
       ['price', 'السعر شوية عالي عليّ', { reply: () => priceLine(), act: ['شوف الباقات', 'plans'] }],
       ['pay', 'الدفع صعب عليّ', { reply: () => 'هاي علينا. دزلنا على واتساب شنو الطريقة اللي تناسبك، ونفعّلك بنفسنا', act: ['راسلنا على واتساب', 'wa', 'أريد أشترك بس طريقة الدفع صعبة عليّ. الطريقة اللي تناسبني: '] }],
@@ -3202,7 +3207,7 @@ const Chat = {
       this.shown[q] = true;
       const prev = ((S.profile.asked || {})[q] || {}).n || 0;
       this.mark(q, { n: prev + 1, at: Date.now(), where });
-      q === 'refer' ? referSheet() : chatSheet(q);
+      q === 'refer' ? referSheet() : chatSheet(q, where);
     }, delay == null ? 700 : delay);
   }
 };
@@ -3245,11 +3250,11 @@ function giftBubbles() {
       h('a', { class: 'iglink', dir: 'ltr', href: 'https://ig.me/m/' + IG_HANDLE, target: '_blank', rel: 'noopener', onclick() { try { navigator.clipboard.writeText(text); } catch (e) { /* clipboard blocked: the student types it */ } } }, '@' + IG_HANDLE),
       h('span', { class: 'xs muted' }, 'اضغط على الحساب: تنفتح محادثتنا بإنستغرام والرسالة منسوخة جاهزة، بس الصقها وأرسلها'))];
 }
-function chatSheet(q) {
+function chatSheet(q, where) {
   const C = CHATS[q]; let answered = false;
   const ui = chatShell(() => { if (!answered) Chat.mark(q, { later: true }); });
   const choices = h('div', { class: 'chips chatchips' });
-  ui.say(C.opening()).then(() => { ui.body.append(choices); ui.body.scrollTop = ui.body.scrollHeight; });
+  ui.say(C.opening(where)).then(() => { ui.body.append(choices); ui.body.scrollTop = ui.body.scrollHeight; });
   const finish = async (key, label, o, text) => {
     answered = true; ui.done();
     const ans = { a: key, t: String(text || '').trim().slice(0, 500), at: Date.now() };
@@ -3520,6 +3525,10 @@ async function screenHome() {
     try {
       const ls = await getLectures(force); list.textContent = ''; galTop.textContent = ''; galEnd.textContent = '';
       Chat.maybe('whyUpload', 'home', 1200);
+      // A student whose trial was used at least an hour before this visit is asked as soon as he comes back,
+      // without waiting for him to reach a lock (most return only to look at their trial lecture).
+      const tp = S.profile || {};
+      if (tp.trialUsed && (!tp.trialAt || BOOT_AT - tp.trialAt > 3600e3)) Chat.maybe('whySub', 'return', 1500);
       if (!ls.length) galTop.append(h('div', { style: 'margin-top:20px' }, methodsGallery()));
       else galEnd.append(h('details', { class: 'allm galmore' }, h('summary', null, h('span', null, 'تعرّف على الطرق الـ' + N_MODES()), h('span', { class: 'chip' }, String(Object.keys(MODES).length))), methodsGallery(false)));
       if (!ls.length) { list.append(emptyState('file', 'لا توجد محاضرات بعد', 'ارفع ملف محاضرتك (' + READS + ')، وستظهر هنا مع كل ما تنشئه منها.', canUpload() ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => go('upload') }, icon('upload', 20), 'ارفع محاضرتك الأولى') : null)); return; }
@@ -4661,7 +4670,7 @@ function trackLine(u, now) {
 }
 const WHY_KEYS = ['whyKey', 'whyUpload', 'whySub'];
 const WHY_SHORT = { whyKey: 'التفعيل', whyUpload: 'لم يرفع', whySub: 'لم يشترك', refer: 'رسالة التوصية' };
-const WHERE_AR = { locked: 'عند الحد', subscribe: 'بعد صفحة الاشتراك', 'activate-time': 'بعد دقيقتين بخطوة التفعيل', 'activate-error': 'بعد رمزين خاطئين', left: 'بعد ما ترك التفعيل', home: 'بالصفحة الرئيسية' };
+const WHERE_AR = { locked: 'عند الحد', subscribe: 'بعد صفحة الاشتراك', 'activate-time': 'بعد دقيقتين بخطوة التفعيل', 'activate-error': 'بعد رمزين خاطئين', left: 'بعد ما ترك التفعيل', home: 'بالصفحة الرئيسية', return: 'لما رجع للتطبيق' };
 const whyLabel = (q, a) => { const o = CHATS[q] && CHATS[q].options.find(x => x[0] === a); return o ? o[1] : (OLD_LABELS[a] || a); };
 function whyLine(u, now) {
   const parts = [];
