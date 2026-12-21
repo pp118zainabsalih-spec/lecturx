@@ -3768,6 +3768,10 @@ const WHOLE_MODES = { matrix: 1, teach: 1, lab: 1, counsel: 1, diagram: 1 };
 // diagram" is always the whole lecture, whichever part the student is in (v2.8, Zainab's decision).
 const PART_TO_WHOLE = { diagram: 1 };
 const modeSeg = (key, seg) => WHOLE_MODES[key] ? 0 : seg;
+// Inside a part, "the lecture in one page" makes the page of that part only, so its name says so (v2.8).
+const modeName = (key, seg) => key === 'review' && seg ? 'هذا الجزء في صفحة واحدة' : MODES[key].ar;
+// Name of a saved result in lists that mix parts (timeline, printing): a part's page is "صفحة المراجعة".
+const outName = (o) => o.mode === 'review' && o.seg ? 'صفحة المراجعة' : MODES[o.mode].ar;
 function lectureSegs(lec) {
   if (!lec) return null;
   if (lec._segs !== undefined) return lec._segs;
@@ -3902,7 +3906,7 @@ async function screenLecture(id, segArg) {
   v.append(h('h2', null, 'سجل المحاضرة'));
   if (!outs.length) v.append(h('p', { class: 'muted small' }, 'لم تنشئ شيئًا بعد. ابدأ من «ادرسها معي»، وكل ما تنشئه يُحفظ هنا بالترتيب.'));
   else v.append(h('ol', { class: 'timeline' }, [...outs].sort((a, b) => a.createdAt - b.createdAt).filter(o => MODES[o.mode] && (!seg || (o.seg || 0) === seg)).map(o => h('li', null, h('a', { href: '#/' + outPath(lec.id, o.mode, o.seg || 0, o.part) },
-    h('b', null, MODES[o.mode].ar, o.seg && segs ? ' — الجزء ' + o.seg : '', (o.part > 1 || (o.label && !o.seg) || o.mode === 'teach') ? ' — ' + partLabel(o) : ''),
+    h('b', null, outName(o), o.seg && segs ? ' — الجزء ' + o.seg : '', (o.part > 1 || (o.label && !o.seg) || o.mode === 'teach') ? ' — ' + partLabel(o) : ''),
     h('div', { class: 'row small muted' }, h('span', null, fmtDate(o.createdAt)), o.lastTotal ? h('span', { class: 'chip' }, o.lastScore + '/' + o.lastTotal) : null, o.translationJson ? h('span', { class: 'chip gray' }, 'مترجمة') : null))))));
 }
 function methodState(lec, outs, key, seg = 0) {
@@ -3920,7 +3924,7 @@ function studyWithMe(lec, outs, seg = 0) {
       h('div', { class: 'swm-list' }, st.items.map(it => {
         const m = MODES[it.mode]; const s = methodState(lec, outs, it.mode, modeSeg(it.mode, seg));
         return h('button', { class: 'swm-item' + (s.locked ? ' locked' : ''), type: 'button', onclick: () => go(outPath(lec.id, it.mode, modeSeg(it.mode, seg))) },
-          h('span', { class: 'mi' }, icon(m.icon, 22)), h('span', { class: 'meta' }, h('b', null, m.ar), h('span', { class: 'small muted' }, it.reason)), s.badge);
+          h('span', { class: 'mi' }, icon(m.icon, 22)), h('span', { class: 'meta' }, h('b', null, modeName(it.mode, seg)), h('span', { class: 'small muted' }, it.reason)), s.badge);
       }))))));
 }
 // All 16 methods: what fits this lecture is active; the rest says where it appears.
@@ -3933,7 +3937,7 @@ function allMethods(lec, outs, open, seg = 0) {
       if (preview) { toast('شغّل أستاذك أولًا، مرة واحدة فقط.'); return; }
       if (blocked) { toast(blocked); return; }
       go(outPath(lec.id, key, modeSeg(key, seg)));
-    } }, blocked || preview ? null : s.badge, h('span', { class: 'mi' }, icon(m.icon, 22)), h('b', null, m.ar), h('span', { class: 'd' }, blocked || m.desc));
+    } }, blocked || preview ? null : s.badge, h('span', { class: 'mi' }, icon(m.icon, 22)), h('b', null, modeName(key, seg)), h('span', { class: 'd' }, blocked || m.desc));
   }));
   return h('details', { class: 'allm', open: open ? true : null }, h('summary', null, h('span', null, seg ? 'كل طرق هذا الجزء' : 'كل الطرق'), h('span', { class: 'chip' }, String(list.length))), grid);
 }
@@ -4231,7 +4235,7 @@ function genProgress(title, expected) {
 async function screenOutput(lectureId, mode, partArg, segArg) {
   const meta = MODES[mode]; if (!meta) return go('lecture/' + encodeURIComponent(lectureId));
   let seg = Number(segArg) || 0; if (partArg === '0') partArg = null;
-  const v = frame({ title: meta.ar, back: 'lecture/' + encodeURIComponent(lectureId) + (seg ? '/' + seg : ''), nav: 'home' });
+  const v = frame({ title: modeName(mode, seg), back: 'lecture/' + encodeURIComponent(lectureId) + (seg ? '/' + seg : ''), nav: 'home' });
   v.append(loadingState());
   let lec, outs;
   try {
@@ -4263,7 +4267,7 @@ async function screenOutput(lectureId, mode, partArg, segArg) {
   const jkey = Jobs.key(lec.id, mode, seg);
   const generate = async (part, opts = {}) => {
     if (S0) { const own = opts.scopePages && opts.scopePages.length; opts = Object.assign({ seg, segPages: S0.pages }, opts, own ? {} : { scopePages: S0.pages, scopeLabel: segName(S0) }); }
-    const title = 'نُعدّ «' + meta.ar + '»' + (opts.scopeLabel ? ' — ' + opts.scopeLabel : '') + '…';
+    const title = 'نُعدّ «' + modeName(mode, seg) + '»' + (opts.scopeLabel ? ' — ' + opts.scopeLabel : '') + '…';
     const expected = mode === 'matrix' ? EXPECT.matrix : opts.scopePages && opts.scopePages.length ? 3 : (EXPECT[mode] || 8);
     const job = Jobs.start(jkey, title, (sink) => createOutput(lec, mode, part, opts, sink));
     job.expected = expected; if (opts.leftover) job.leftover = opts.scopePages;
@@ -4544,7 +4548,7 @@ function printLecture(lec, outs) {
   if (!sorted.length) root.append(h('p', null, 'لا توجد نتائج محفوظة لهذه المحاضرة بعد.'));
   sorted.forEach((o, i) => {
     const sec = h('section', { class: i ? 'pbreak' : '' });
-    sec.append(h('h2', null, MODES[o.mode].ar + ((o.part > 1 || o.label || o.mode === 'teach') ? ' — ' + partLabel(o) : ''), ' ', h('span', { class: 'small muted' }, fmtDate(o.createdAt))));
+    sec.append(h('h2', null, outName(o) + ((o.part > 1 || o.label || o.mode === 'teach') ? ' — ' + partLabel(o) : ''), ' ', h('span', { class: 'small muted' }, fmtDate(o.createdAt))));
     if (o.mode === 'teach' && o.studentText) sec.append(h('div', { class: 'card flat' }, h('b', null, 'شرحك: '), t('p', o.studentText)));
     try {
       sec.append(renderOutput(o.mode, o.content, { lang: 'en', reveal: true }));
