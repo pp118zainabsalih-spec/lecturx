@@ -840,7 +840,7 @@ function modeBlocked(mode, m, lec) {
 }
 // «ادرسها معي»: the fixed methods plus the best extra ones for this lecture, each with a reason taken from the lecture map.
 function recommend(lec, seg = 0) {
-  const m = lec.map || null; const ok = (k) => !modeBlocked(k, m, lec) && !(seg && WHOLE_MODES[k]);
+  const m = lec.map || null; const ok = (k) => !modeBlocked(k, m, lec) && !(seg && WHOLE_MODES[k] && !PART_TO_WHOLE[k]);
   const nSec = m ? m.sections.length : 0, nDrug = m ? m.drugs.length : 0, nStr = (lec.structures || []).length;
   const why = {
     simplify: nSec ? 'شرح مبسّط لأقسامها: ' + P_SECTIONS(nSec) : 'شرح مبسّط لكل فكرة فيها',
@@ -3763,7 +3763,11 @@ async function screenUpload() {
 // handout is split. A part holds about ten slides' worth, so every slide gets its share of each answer.
 const SEG = { whole: 12000, target: 7000, maxPages: 12 };
 // Methods that work on the lecture as a whole even when it is studied in parts.
-const WHOLE_MODES = { matrix: 1, teach: 1, lab: 1, counsel: 1 };
+const WHOLE_MODES = { matrix: 1, teach: 1, lab: 1, counsel: 1, diagram: 1 };
+// Whole-lecture methods still offered inside a part, where they open the whole lecture: "the whole lecture in one
+// diagram" is always the whole lecture, whichever part the student is in (v2.8, Zainab's decision).
+const PART_TO_WHOLE = { diagram: 1 };
+const modeSeg = (key, seg) => WHOLE_MODES[key] ? 0 : seg;
 function lectureSegs(lec) {
   if (!lec) return null;
   if (lec._segs !== undefined) return lec._segs;
@@ -3794,9 +3798,9 @@ const outPath = (lid, mode, seg, part) => 'out/' + encodeURIComponent(lid) + '/'
 // The lecture page of a long lecture: its parts first, then the methods that look at the whole lecture.
 function segOverview(lec, outs, segs) {
   const done = (n) => new Set(outs.filter(o => (o.seg || 0) === n).map(o => o.mode)).size;
-  const whole = [['diagram', 'المخطط الكامل', 'مخططات الأجزاء مجموعة بالترتيب'], ['review', 'صفحات المراجعة', 'صفحة مراجعة لكل جزء، تُطبع معًا'],
+  const whole = [['diagram', MODES.diagram.ar, MODES.diagram.desc], ['review', 'صفحات المراجعة', 'صفحة مراجعة لكل جزء، تُطبع معًا'],
     ['matrix', MODES.matrix.ar, 'كل زوج متشابه في المحاضرة كلها'], ['teach', MODES.teach.ar, MODES.teach.desc], ['lab', MODES.lab.ar, MODES.lab.desc], ['counsel', MODES.counsel.ar, MODES.counsel.desc]]
-    .filter(([k]) => k === 'diagram' || k === 'review' || !modeBlocked(k, lec.map, lec));
+    .filter(([k]) => k === 'review' || !modeBlocked(k, lec.map, lec));
   return h('div', { class: 'stack', style: 'margin-top:12px' },
     h('div', { class: 'note' }, 'محاضرتك طويلة، فقسّمناها إلى ' + plural(segs.length, 'جزء واحد', 'جزأين', 'أجزاء', 'جزءًا') + ' حتى يأخذ كل سلايد حقه من الشرح. ادرسها جزءًا جزءًا.'),
     h('h2', { style: 'margin-bottom:0' }, 'الأجزاء'),
@@ -3808,14 +3812,14 @@ function segOverview(lec, outs, segs) {
     h('div', { class: 'modes tiles' }, whole.map(([k, ar, d]) => h('button', { class: 'mode', type: 'button', onclick: () => go(outPath(lec.id, k, 0)) },
       h('span', { class: 'mi' }, icon(MODES[k].icon, 22)), h('b', null, ar), h('span', { class: 'd' }, d)))));
 }
-// A part-based method seen for the whole lecture: each part's result in order, or a button to make it.
+// The review page seen for the whole lecture: each part's page in order, or a button to make it.
 function segGather(lec, outs, segs, mode) {
-  const box = h('div', { class: 'stack' }, h('p', { class: 'small muted', style: 'margin:0' }, mode === 'diagram' ? 'مخطط لكل جزء من محاضرتك، بالترتيب.' : 'صفحة مراجعة لكل جزء من محاضرتك، بالترتيب. تطبعها كلها من «احفظ في هاتفي» في صفحة المحاضرة.'));
+  const box = h('div', { class: 'stack' }, h('p', { class: 'small muted', style: 'margin:0' }, 'صفحة مراجعة لكل جزء من محاضرتك، بالترتيب. تطبعها كلها من «احفظ في هاتفي» في صفحة المحاضرة.'));
   for (const sg of segs) {
     const o = outs.filter(x => x.mode === mode && (x.seg || 0) === sg.n).sort((a, b) => b.part - a.part)[0];
     box.append(h('section', { class: 'card stack' }, h('div', { class: 'spread' }, h('h3', { style: 'margin:0' }, segName(sg)), o ? h('a', { class: 'small', href: '#/' + outPath(lec.id, mode, sg.n) }, 'افتح') : null),
       o ? renderOutput(mode, o.content, { lang: 'en', reveal: false, onResult: () => { /* view only */ }, onRecall: () => { /* view only */ } })
-        : h('button', { class: 'btn btn-soft btn-sm', type: 'button', style: 'align-self:flex-start', onclick: () => go(outPath(lec.id, mode, sg.n)) }, icon('plus', 18), mode === 'diagram' ? 'أنشئ مخطط هذا الجزء' : 'أنشئ صفحة هذا الجزء')));
+        : h('button', { class: 'btn btn-soft btn-sm', type: 'button', style: 'align-self:flex-start', onclick: () => go(outPath(lec.id, mode, sg.n)) }, icon('plus', 18), 'أنشئ صفحة هذا الجزء')));
   }
   return box;
 }
@@ -3914,21 +3918,21 @@ function studyWithMe(lec, outs, seg = 0) {
     h('ol', { class: 'swm-steps' }, steps.map((st, i) => h('li', null,
       h('div', { class: 'swm-step' }, h('span', { class: 'num' }, String(i + 1)), h('b', null, st.ar)),
       h('div', { class: 'swm-list' }, st.items.map(it => {
-        const m = MODES[it.mode]; const s = methodState(lec, outs, it.mode, seg);
-        return h('button', { class: 'swm-item' + (s.locked ? ' locked' : ''), type: 'button', onclick: () => go(outPath(lec.id, it.mode, seg)) },
+        const m = MODES[it.mode]; const s = methodState(lec, outs, it.mode, modeSeg(it.mode, seg));
+        return h('button', { class: 'swm-item' + (s.locked ? ' locked' : ''), type: 'button', onclick: () => go(outPath(lec.id, it.mode, modeSeg(it.mode, seg))) },
           h('span', { class: 'mi' }, icon(m.icon, 22)), h('span', { class: 'meta' }, h('b', null, m.ar), h('span', { class: 'small muted' }, it.reason)), s.badge);
       }))))));
 }
 // All 16 methods: what fits this lecture is active; the rest says where it appears.
 function allMethods(lec, outs, open, seg = 0) {
   const preview = !S.aiKey;
-  const list = Object.entries(MODES).filter(([key]) => !seg || !WHOLE_MODES[key]);
+  const list = Object.entries(MODES).filter(([key]) => !seg || !WHOLE_MODES[key] || PART_TO_WHOLE[key]);
   const grid = h('div', { class: 'modes tiles' }, list.map(([key, m]) => {
-    const blocked = preview ? null : modeBlocked(key, lec.map, lec); const s = methodState(lec, outs, key, seg);
+    const blocked = preview ? null : modeBlocked(key, lec.map, lec); const s = methodState(lec, outs, key, modeSeg(key, seg));
     return h('button', { class: 'mode' + (blocked ? ' dim' : '') + (s.locked && !blocked ? ' locked' : ''), type: 'button', 'aria-disabled': blocked || preview ? 'true' : null, onclick() {
       if (preview) { toast('شغّل أستاذك أولًا، مرة واحدة فقط.'); return; }
       if (blocked) { toast(blocked); return; }
-      go(outPath(lec.id, key, seg));
+      go(outPath(lec.id, key, modeSeg(key, seg)));
     } }, blocked || preview ? null : s.badge, h('span', { class: 'mi' }, icon(m.icon, 22)), h('b', null, m.ar), h('span', { class: 'd' }, blocked || m.desc));
   }));
   return h('details', { class: 'allm', open: open ? true : null }, h('summary', null, h('span', null, seg ? 'كل طرق هذا الجزء' : 'كل الطرق'), h('span', { class: 'chip' }, String(list.length))), grid);
@@ -4235,7 +4239,10 @@ async function screenOutput(lectureId, mode, partArg, segArg) {
     if (lec.status !== 'ready') { go('lecture/' + encodeURIComponent(lectureId)); return; }
     outs = await getOutputs(lectureId);
   } catch (e) { v.textContent = ''; v.append(errorState(e, () => screenOutput(lectureId, mode, partArg, segArg))); return; }
-  const segs = lectureSegs(lec); if (!segs || WHOLE_MODES[mode] || !segs[seg - 1]) seg = 0;
+  const segs = lectureSegs(lec);
+  // A diagram made for one part before v2.8 still opens from its own link (the timeline); every button opens the whole.
+  const oldPart = PART_TO_WHOLE[mode] && seg && outs.some(o => o.mode === mode && (o.seg || 0) === seg);
+  if (!segs || (WHOLE_MODES[mode] && !oldPart) || !segs[seg - 1]) seg = 0;
   const S0 = seg ? segs[seg - 1] : null;
   v.textContent = '';
   v.append(h('div', { class: 'small muted', style: 'margin-bottom:8px' }, t('span', lec.title), S0 ? ' • ' + segName(S0) : '', ' • ', meta.desc));
@@ -4247,7 +4254,7 @@ async function screenOutput(lectureId, mode, partArg, segArg) {
   const mine = outs.filter(o => o.mode === mode && (o.seg || 0) === seg).sort((a, b) => a.part - b.part);
   // A long lecture is studied part by part: the whole-lecture view of a part-based method gathers the parts.
   if (segs && !seg && !mine.length && !WHOLE_MODES[mode]) {
-    if (mode === 'diagram' || mode === 'review') { v.append(segGather(lec, outs, segs, mode)); return; }
+    if (mode === 'review') { v.append(segGather(lec, outs, segs, mode)); return; }
     go('lecture/' + encodeURIComponent(lec.id)); toast('اختر الجزء الذي تدرسه أولًا.'); return;
   }
   const used = () => (S.outputs[lec.id] || []).filter(o => o.mode === mode).length; // the free trial counts every part together
