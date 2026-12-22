@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.8 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.9 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -537,7 +537,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.8</footer>
+  <footer class="ver" id="ver">ليكچر v2.9</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -546,7 +546,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.8' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.9' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -3142,6 +3142,48 @@ function priceLine() {
   return 'نفهمك، وعلى هذا سوينا باقة ' + hi.label + ': توفّرلك $' + hi.save + ' عن باقتين قصار';
 }
 const WA_SUPPORT = (why) => whatsappLink('هلا فريق ليكچر\n' + why + '\nالبريد: ' + ((S.profile && S.profile.email) || ''));
+// Where the student is right now, for help that differs by device (v2.9). In-app browsers (Instagram and the like)
+// first: Google refuses sign-in inside them, so every activation answer there is "open it in the browser".
+function deviceCtx() {
+  if (inAppBrowser()) return isAndroid() ? 'inapp-android' : 'inapp-ios';
+  if (isIPad()) return isStandalone() ? 'ipad-app' : 'ipad';
+  if (isIOS()) return isStandalone() ? 'iphone-app' : 'iphone';
+  if (isAndroid()) return isStandalone() ? 'android-app' : 'android';
+  return 'desktop';
+}
+const DEVICE_WORD = { 'inapp-ios': 'آيفون، من داخل إنستغرام', 'inapp-android': 'أندرويد، من داخل إنستغرام', iphone: 'آيفون', 'iphone-app': 'آيفون، من الشاشة الرئيسية', ipad: 'آيباد', 'ipad-app': 'آيباد، من الشاشة الرئيسية', android: 'أندرويد', 'android-app': 'أندرويد، من الشاشة الرئيسية', desktop: 'حاسوب' };
+let keyLastErr = ''; // last error the activation screen showed, for the WhatsApp message
+const KEY_ESCAPE = {
+  'inapp-ios': 'أنت فاتح ليكچر من داخل إنستغرام، ومتصفحه يمنع الدخول بحساب غوغل، فالتفعيل ما ينجح هنا. اضغط النقاط الثلاث فوق، واختار فتح بالمتصفح الخارجي، وكمّل من سفاري',
+  'inapp-android': 'أنت فاتح ليكچر من داخل إنستغرام، ومتصفحه يمنع الدخول بحساب غوغل، فالتفعيل ما ينجح هنا. اضغط الزر اللي تحت ويفتحلك ليكچر بكروم، وكمّل من هناك' };
+const KEY_BACK = {
+  iphone: 'بعد ما تنسخ الرمز، اضغط زر التبويبات بسفاري، المربعين المتداخلين تحت، واختار صفحة ليكچر',
+  'iphone-app': 'بعد ما تنسخ الرمز، اضغط "تم" فوق صفحة غوغل وترجع لليكچر مباشرة',
+  ipad: 'بعد ما تنسخ الرمز، اضغط تبويب ليكچر فوق الشاشة',
+  'ipad-app': 'بعد ما تنسخ الرمز، اضغط "تم" فوق صفحة غوغل وترجع لليكچر مباشرة',
+  android: 'بعد ما تنسخ الرمز، اضغط زر الرجوع بتلفونك. وإذا ما رجعك، اضغط زر التبويبات بكروم، المربع اللي بي رقم، واختار ليكچر',
+  'android-app': 'بعد ما تنسخ الرمز، اضغط علامة ✕ فوق صفحة غوغل وترجع لليكچر مباشرة',
+  desktop: 'بعد ما تنسخ الرمز، ارجع لتبويب ليكچر فوق المتصفح' };
+const KEY_PASTE = {
+  ios: 'لما تضغط "الصق الرمز" يطلع فوق الخانة زر صغير مكتوب عليه لصق، اضغطه. وإذا ما طلع، اضغط مطولًا داخل الخانة واختار لصق، وبعدها اضغط تفعيل',
+  android: 'لما تضغط "الصق الرمز" وإذا سألك المتصفح تسمح لليكچر يقرأ الحافظة، اضغط سماح. وإذا ما انلصق، اضغط مطولًا داخل الخانة واختار لصق، وبعدها اضغط تفعيل',
+  desktop: 'اضغط داخل الخانة والصق الرمز من لوحة المفاتيح، وبعدها اضغط تفعيل' };
+function keyHelp(k) {
+  const d = deviceCtx();
+  if (KEY_ESCAPE[d]) return KEY_ESCAPE[d];
+  if (k === 'nopage') return 'اضغط "افتح صفحة التفعيل" وادخل بحساب جيميل شخصي. وإذا طلعتلك صفحة خطأ مثل 404، ارجع واضغطه مرة ثانية، هالمرة تنفتح صفحة الرمز مباشرة';
+  if (k === 'account') return 'حسابات الجامعة والعمل ممكن تمنع هاي الصفحة. جرّب بحساب جيميل شخصي، لصاحبه 18 سنة أو أكثر';
+  if (k === 'nocode') return 'بصفحة غوغل اضغط الزر المحاط بالدائرة بالصورة اللي بالخطوة الثالثة، وانسخ الرمز اللي يطلع. وإذا لكيت رمز جاهز بالقائمة، انسخه هو';
+  if (k === 'back') return KEY_BACK[d] + '. الرمز يبقى منسوخ، بس الصقه';
+  if (k === 'paste') return KEY_PASTE[/^(iphone|ipad)/.test(d) ? 'ios' : /^android/.test(d) ? 'android' : 'desktop'];
+  return 'انسخه كامل مرة ثانية من زر النسخ اللي جنبه بصفحة غوغل، لا تحدده بإيدك، وبعدها اضغط الصق الرمز';
+}
+// Under each answer: "open in Chrome" for Android inside Instagram, otherwise WhatsApp with everything filled in.
+function keyAct(step) {
+  if (deviceCtx() === 'inapp-android') return ['افتح ليكچر بكروم', 'chrome'];
+  return ['ما انحلت؟ راسلنا على واتساب', 'wa', 'وقفت بخطوة التفعيل: ' + step + '\nالجهاز: ' + DEVICE_WORD[deviceCtx()] + (keyLastErr ? '\nما ظهر لي: ' + keyLastErr : '')];
+}
+const chromeIntent = () => 'intent://' + location.host + location.pathname + location.search + '#Intent;scheme=https;package=com.android.chrome;end';
 // Each chat: the opening lines, the replies the student can tap (in his words), and what the team answers to each.
 // ask: the team asks for a few words before answering (need: the words are required). act: one button under the answer.
 const CHATS = {
@@ -3165,13 +3207,19 @@ const CHATS = {
   },
   whyKey: {
     title: 'أين توقفوا في خطوة التفعيل؟',
-    opening: () => ['هلا' + (firstName() ? ' ' + firstName() : ''), 'هاي الخطوة الوحيدة اللي تحتاج شوية صبر، ومرة وحدة بس', 'وين وقفت؟'],
+    opening: (where) => where === 'button'
+      ? ['هلا' + (firstName() ? ' ' + firstName() : ''), 'وين وقفت بالضبط؟ اختار، وننطيك الحل حسب جهازك']
+      : ['هلا' + (firstName() ? ' ' + firstName() : ''), 'هاي الخطوة الوحيدة اللي تحتاج شوية صبر، ومرة وحدة بس', 'وين وقفت؟'],
+    // Each answer is written for the device the student is on (deviceCtx); WhatsApp stays the last resort, with the
+    // device, the step and the last error already in the message.
     options: [
-      ['nopage', 'صفحة غوغل ما انفتحت', { reply: () => 'افتح ليكچر من سفاري أو كروم، مو من داخل إنستغرام، وادخل بحساب جيميل شخصي. وإذا طلعتلك صفحة خطأ مثل 404، ارجع واضغط افتح صفحة التفعيل مرة ثانية', act: ['ساعدونا على واتساب', 'wa', 'وقفت بخطوة التفعيل: صفحة غوغل ما انفتحت'] }],
-      ['nocode', 'ما لكيت الرمز', { reply: () => 'بصفحة غوغل اضغط الزر المحاط بالدائرة بالصورة اللي بالخطوة الثالثة، وانسخ الرمز اللي يطلع. وإذا لكيت رمز جاهز بالقائمة، انسخه هو', act: ['ساعدونا على واتساب', 'wa', 'وقفت بخطوة التفعيل: ما لكيت الرمز'] }],
-      ['reject', 'لصقت الرمز وما قبله', { reply: () => 'انسخه كامل مرة ثانية من زر النسخ اللي جنبه، لا تنسخه بإيدك، وبعدها اضغط الصق الرمز', act: ['ساعدونا على واتساب', 'wa', 'وقفت بخطوة التفعيل: لصقت الرمز وما قبله'] }],
-      ['account', 'حسابي ما يقبل', { reply: () => 'حسابات الجامعة والعمل ممكن تمنع هاي الصفحة. جرّب بحساب جيميل شخصي، لصاحبه 18 سنة أو أكثر', act: ['ساعدونا على واتساب', 'wa', 'وقفت بخطوة التفعيل: حسابي ما يقبل'] }],
-      ['other', 'شي ثاني', { ask: 'اكتبلنا وين وقفت بالضبط', need: true, reply: () => 'وصلتنا. دزلنا على واتساب ونمشي وياك خطوة خطوة', act: ['راسلنا على واتساب', 'wa', 'وقفت بخطوة التفعيل: '] }]]
+      ['nopage', 'صفحة غوغل ما انفتحت', { reply: () => keyHelp('nopage'), act: () => keyAct('صفحة غوغل ما انفتحت') }],
+      ['account', 'حسابي ما يقبل', { reply: () => keyHelp('account'), act: () => keyAct('حسابي ما يقبل') }],
+      ['nocode', 'ما لكيت الرمز', { reply: () => keyHelp('nocode'), act: () => keyAct('ما لكيت الرمز') }],
+      ['back', 'ما عرفت أرجع لليكچر', { reply: () => keyHelp('back'), act: () => keyAct('ما عرفت أرجع لليكچر') }],
+      ['paste', 'ما انلصق الرمز', { reply: () => keyHelp('paste'), act: () => keyAct('ما انلصق الرمز') }],
+      ['reject', 'لصقته وطلع غير صحيح', { reply: () => keyHelp('reject'), act: () => keyAct('لصقت الرمز وطلع غير صحيح') }],
+      ['other', 'شي ثاني', { ask: 'اكتبلنا وين وقفت بالضبط', need: true, reply: () => 'وصلتنا. دزلنا على واتساب ونمشي وياك خطوة خطوة', act: () => keyAct('شي ثاني') }]]
   },
   whyUpload: {
     title: 'لماذا لم يرفعوا محاضرة؟',
@@ -3199,6 +3247,14 @@ const Chat = {
   mark(q, patch) {
     const p = S.profile, cur = Object.assign({}, (p.asked || {})[q] || {}, patch);
     Track.put({ asked: Object.assign({}, p.asked || {}, { [q]: cur }) });
+  },
+  // The student asked for help himself ("علقت؟"): open it whatever the limits say, unless a sheet is already open.
+  open(q, where) {
+    if (!S.profile || document.querySelector('.chatsheet')) return;
+    this.shown[q] = true;
+    const prev = ((S.profile.asked || {})[q] || {}).n || 0;
+    this.mark(q, { n: prev + 1, at: Date.now(), where });
+    chatSheet(q, where);
   },
   maybe(q, where, delay) {
     if (!this.can(q)) return;
@@ -3236,7 +3292,9 @@ function chatShell(onClose) {
   return { body, say, mine, close, wrap, done };
 }
 function chatAction(act, close) {
+  if (typeof act === 'function') act = act();
   if (!act) return null;
+  if (act[1] === 'chrome') return h('a', { class: 'btn btn-soft btn-sm bubact', href: chromeIntent() }, icon('globe', 18), act[0]);
   if (act[1] === 'wa') return h('a', { class: 'btn btn-soft btn-sm bubact', href: WA_SUPPORT(act[2] || ''), target: '_blank', rel: 'noopener' }, icon('whatsapp', 18), act[0]);
   return h('button', { class: 'btn btn-soft btn-sm bubact', type: 'button', onclick() { close(); go(act[1] === 'plans' ? 'subscribe' : act[1]); } }, act[0]);
 }
@@ -3259,7 +3317,9 @@ function chatSheet(q, where) {
     answered = true; ui.done();
     const ans = { a: key, t: String(text || '').trim().slice(0, 500), at: Date.now() };
     Track.put({ [q]: ans });
-    await ui.say([o.reply()].concat(o.act ? [chatAction(o.act, ui.close)] : []));
+    let act = typeof o.act === 'function' ? o.act() : o.act;
+    if (act && act[1] === 'wa' && ans.t) act = [act[0], act[1], act[2] + '\nالتفاصيل: ' + ans.t];
+    await ui.say([o.reply()].concat(act ? [chatAction(act, ui.close)] : []));
     if (C.gift) await ui.say(giftBubbles());
   };
   for (const [key, label, o] of C.options) choices.append(h('button', { class: 'chip choice', type: 'button', async onclick() {
@@ -3376,19 +3436,19 @@ function screenActivate(first) {
   const stuckTimer = setTimeout(() => { if (inp.isConnected && !S.aiKey) Chat.maybe('whyKey', 'activate-time', 0); }, 120000);
   const activate = h('button', { class: 'btn btn-primary', type: 'button', async onclick() {
     msg.textContent = ''; const code = inp.value.trim().replace(/\s+/g, '');
-    if (code.length < 20) { lastErr = 'الرمز غير مكتمل'; msg.append(h('div', { class: 'err' }, 'الرمز غير مكتمل. انسخه كاملًا ثم الصقه.')); return; }
+    if (code.length < 20) { lastErr = keyLastErr = 'الرمز غير مكتمل'; msg.append(h('div', { class: 'err' }, 'الرمز غير مكتمل. انسخه كاملًا ثم الصقه.')); return; }
     activate.disabled = true; msg.append(loadingState('جارٍ التحقق…'));
     try {
       const ok = await AIX.validateKey(code); msg.textContent = '';
-      if (!ok) { lastErr = 'الرمز غير صحيح'; msg.append(h('div', { class: 'err' }, 'الرمز غير صحيح. تأكد أنك نسخته كاملًا من صفحة التفعيل.')); if (++fails >= 2) Chat.maybe('whyKey', 'activate-error', 600); return; }
+      if (!ok) { lastErr = keyLastErr = 'الرمز غير صحيح'; msg.append(h('div', { class: 'err' }, 'الرمز غير صحيح. تأكد أنك نسخته كاملًا من صفحة التفعيل.')); if (++fails >= 2) Chat.maybe('whyKey', 'activate-error', 600); return; }
       S.aiKey = code; LS.set('lecture.k.' + S.user.uid, code); Track.key(); clearTimeout(stuckTimer);
       try { saved(await Store.set('secrets', S.user.uid, { k: code, updatedAt: Date.now() })); } catch (e) { /* kept on this device */ }
       doneBox.textContent = '';
       const back = LS.get('lecture.afterActivate'); LS.set('lecture.afterActivate', null);
       doneBox.append(h('div', { class: 'state' }, h('div', { class: 'ico', style: 'background:var(--green-50);color:var(--green)' }, icon('check', 34)), h('h3', null, 'تم تفعيل حسابك'),
-        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => go(back ? 'lecture/' + encodeURIComponent(back) : 'home') }, back ? 'ارجع إلى محاضرتك' : 'ابدأ')));
+        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => go(back ? 'lecture/' + encodeURIComponent(back) : 'home') }, back ? 'ارجع إلى محاضرتك' : 'ابدأ')), installCard());
       doneBox.scrollIntoView({ behavior: 'smooth' });
-    } catch (e) { lastErr = e && e.message ? e.message : 'خطأ غير معروف'; msg.textContent = ''; msg.append(errorState(e)); }
+    } catch (e) { lastErr = keyLastErr = e && e.message ? e.message : 'خطأ غير معروف'; msg.textContent = ''; msg.append(errorState(e)); }
     finally { activate.disabled = false; }
   } }, icon('check', 20), 'تفعيل');
   const paste = h('button', { class: 'btn btn-soft', type: 'button', async onclick() {
@@ -3423,9 +3483,33 @@ function screenActivate(first) {
         h('div', { class: 'note row', style: 'flex-wrap:nowrap;align-items:flex-start' }, icon('back', 20), h('span', null, returnHint()))),
       step3),
     doneBox,
-    h('a', { class: 'btn btn-ghost btn-block', target: '_blank', rel: 'noopener', href: '#', onclick(e) { e.currentTarget.href = whatsappLink('علقت في تفعيل حسابي في ليكچر.\nالجهاز: ' + (isIPad() ? 'آيباد' : isIOS() ? 'آيفون' : isAndroid() ? 'أندرويد' : 'حاسوب') + '\nما ظهر لي: ' + (lastErr || 'لم يظهر خطأ، لم أعرف الخطوة') + '\nالبريد: ' + ((S.profile && S.profile.email) || '')); } }, icon('whatsapp', 20), 'علقت؟ نساعدك على واتساب'));
+    h('button', { class: 'btn btn-ghost btn-block', type: 'button', onclick: () => Chat.open('whyKey', 'button') }, icon('chat', 20), 'علقت؟ نساعدك خطوة بخطوة'));
 }
 
+// Chrome on Android offers a one-tap install; keep its prompt for the card below.
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
+window.addEventListener('appinstalled', () => { installEvt = null; });
+// After activation, the moment to keep Lecture on the home screen: from then on it opens from its icon and never
+// passes through Instagram's browser again (v2.9). Phones and tablets only, not inside an in-app browser.
+function installCard() {
+  if (isStandalone() || inAppBrowser() || !(isIOS() || isAndroid())) return null;
+  const card = h('div', { class: 'card stack', style: 'margin-top:16px;text-align:start' },
+    h('b', null, 'اجعل ليكچر على شاشتك الرئيسية'),
+    h('p', { class: 'small muted', style: 'margin:0' }, 'يفتح من أيقونته مثل أي تطبيق، ولن تحتاج إلى البحث عن الرابط أو المرور بإنستغرام مرة أخرى.'));
+  if (installEvt) {
+    card.append(h('button', { class: 'btn btn-primary', type: 'button', async onclick() {
+      const ev = installEvt; if (!ev) return; installEvt = null;
+      try { ev.prompt(); const r = await ev.userChoice; if (r && r.outcome === 'accepted') { card.replaceChildren(h('b', null, 'أُضيف ليكچر إلى شاشتك الرئيسية'), h('p', { class: 'small muted', style: 'margin:0' }, 'افتحه من أيقونته من الآن.')); } } catch (e) { /* the browser refused: steps below */ }
+    } }, icon('plus', 20), 'أضف ليكچر إلى شاشتك'));
+    return card;
+  }
+  const steps = isIOS()
+    ? ['اضغط زر المشاركة، وهو مربّع يخرج منه سهم. إن لم تجده فاضغط النقاط الثلاث ⋯ ثم "مشاركة".', 'اختر "إضافة إلى الشاشة الرئيسية" ثم "إضافة".', 'افتح ليكچر من أيقونته وادخل بالحساب نفسه، ويبقى أستاذك مفعّلًا.']
+    : ['اضغط النقاط الثلاث ⋮ أعلى المتصفح.', 'اختر "إضافة إلى الشاشة الرئيسية" أو "تثبيت التطبيق".', 'افتح ليكچر من أيقونته من الآن.'];
+  card.append(h('ol', { class: 'steps-list' }, steps.map(t => h('li', null, h('p', { style: 'margin:0' }, t)))));
+  return card;
+}
 function isIPad() { return /ipad/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
 function returnHint() {
   if (isStandalone()) return isIOS() ? 'بعد نسخ الرمز اضغط «تم» أو «Done» أعلى الصفحة لتعود إلى ليكچر.' : 'بعد نسخ الرمز اضغط علامة ✕ أعلى الصفحة لتعود إلى ليكچر.';
@@ -4681,7 +4765,7 @@ function trackLine(u, now) {
 }
 const WHY_KEYS = ['whyKey', 'whyUpload', 'whySub'];
 const WHY_SHORT = { whyKey: 'التفعيل', whyUpload: 'لم يرفع', whySub: 'لم يشترك', refer: 'رسالة التوصية' };
-const WHERE_AR = { locked: 'عند الحد', subscribe: 'بعد صفحة الاشتراك', 'activate-time': 'بعد دقيقتين بخطوة التفعيل', 'activate-error': 'بعد رمزين خاطئين', left: 'بعد ما ترك التفعيل', home: 'بالصفحة الرئيسية', return: 'لما رجع للتطبيق' };
+const WHERE_AR = { locked: 'عند الحد', subscribe: 'بعد صفحة الاشتراك', 'activate-time': 'بعد دقيقتين بخطوة التفعيل', 'activate-error': 'بعد رمزين خاطئين', left: 'بعد ما ترك التفعيل', home: 'بالصفحة الرئيسية', return: 'لما رجع للتطبيق', button: 'لما ضغط علقت؟' };
 const whyLabel = (q, a) => { const o = CHATS[q] && CHATS[q].options.find(x => x[0] === a); return o ? o[1] : (OLD_LABELS[a] || a); };
 function whyLine(u, now) {
   const parts = [];
