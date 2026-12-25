@@ -1,5 +1,5 @@
 rules_version = '2';
-// Lecture (ليكچر) — Firestore security rules v2.7
+// Lecture (ليكچر) — Firestore security rules v2.10
 // Each student reads and writes only his own documents. The owner (ADMIN UIDs below, same list as ADMIN_UIDS
 // in index.html) manages subscriptions, activation codes and prices. A student cannot extend his own
 // subscription except by redeeming, in the same write, an unused single-student code or a group code he has
@@ -67,13 +67,17 @@ service cloud.firestore {
         && (!keys.hasAny(['whyKey']) || whyOk(d.whyKey))
         && (!keys.hasAny(['keyAt']) || d.keyAt is int)
         && (!keys.hasAny(['asked']) || (d.asked is map && d.asked.size() <= 6))
-        && (!keys.hasAny(['referredBy']) || (d.referredBy is string && d.referredBy.size() <= 120));
+        && (!keys.hasAny(['referredBy']) || (d.referredBy is string && d.referredBy.size() <= 120))
+        // v2.10: the first result from the trial lecture is written once and never moved or removed.
+        && (!keys.hasAny(['trialSpentAt']) || (d.trialSpentAt is int && resource.data.get('trialSpentAt', 0) == 0));
     }
     function selfUpdateOk(uid) {
       let keys = changed();
-      return keys.hasOnly(['displayName', 'email', 'track', 'stage', 'country', 'trialUsed', 'trialLectureId', 'trialAt', 'subscriptionUntil', 'lastCode', 'lastPass',
+      return keys.hasOnly(['displayName', 'email', 'track', 'stage', 'country', 'trialUsed', 'trialLectureId', 'trialAt', 'trialSpentAt', 'subscriptionUntil', 'lastCode', 'lastPass',
                            'keyOn', 'keyAt', 'outputs', 'lastOutputAt', 'lastSeen', 'device', 'installed', 'whyUpload', 'whySub', 'whyKey', 'asked', 'referredBy'])
         && trackOk(keys)
+        // The trial lecture can be replaced only before the first result made from it.
+        && (!keys.hasAny(['trialLectureId']) || resource.data.get('trialSpentAt', 0) == 0)
         && (!keys.hasAny(['trialUsed']) || request.resource.data.trialUsed == true)
         && (!keys.hasAny(['subscriptionUntil', 'lastCode', 'lastPass'])
             || (keys.hasAny(['lastCode']) && !keys.hasAny(['lastPass']) && redeemOk(uid))
@@ -141,16 +145,20 @@ service cloud.firestore {
     function ownsExisting() { return signedIn() && resource.data.ownerUid == me(); }
     function ownsNew() { return signedIn() && request.resource.data.ownerUid == me(); }
     function keepsOwner() { return request.resource.data.ownerUid == resource.data.ownerUid; }
-    // A lecture is saved only with an active subscription, or as the one free trial lecture.
-    function mayAddLecture() {
+    // A lecture is saved only with an active subscription, or as the one free trial lecture. Since v2.10 a student who
+    // never paid and has made nothing from his trial lecture may replace it: the new lecture is saved in the same batch
+    // that points his trialLectureId at it (the app deletes the old one in that batch too).
+    function mayAddLecture(id) {
       let u = userDoc();
       return isAdmin()
         || u.get('subscriptionUntil', 0) > request.time.toMillis()
-        || (request.resource.data.isTrial == true && u.get('trialUsed', false) == false);
+        || (request.resource.data.isTrial == true && u.get('trialUsed', false) == false)
+        || (request.resource.data.isTrial == true && u.get('trialSpentAt', 0) == 0 && u.get('subscriptionUntil', 0) == 0
+            && getAfter(/databases/$(database)/documents/users/$(me())).data.get('trialLectureId', '') == id);
     }
     match /lectures/{id} {
       allow read: if ownsExisting();
-      allow create: if ownsNew() && mayAddLecture();
+      allow create: if ownsNew() && mayAddLecture(id);
       allow update: if ownsExisting() && keepsOwner();
       allow delete: if ownsExisting();
     }

@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.9 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.10 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -541,7 +541,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.9</footer>
+  <footer class="ver" id="ver">ليكچر v2.10</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -550,7 +550,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.9' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.10' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -788,6 +788,11 @@ const FileVault = {
   async get(id) {
     try { const db = await this.open(); return await new Promise((res, rej) => { const tx = db.transaction('files', 'readonly'); const q = tx.objectStore('files').get(id); q.onsuccess = () => res(q.result || this._mem[id] || null); q.onerror = () => rej(q.error); }); }
     catch (e) { return this._mem[id] || null; }
+  },
+  async drop(id) {
+    delete this._mem[id];
+    try { const db = await this.open(); await new Promise((res, rej) => { const tx = db.transaction('files', 'readwrite'); tx.objectStore('files').delete(id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+    catch (e) { /* nothing to free */ }
   },
   // Audio episodes of the removed «اسمعها» method are deleted once to free space on the device.
   async purgeAudio() {
@@ -2850,7 +2855,31 @@ const Ask = {
 
 /* ============================== STATE & ACCESS ============================== */
 const S = { user: null, profile: null, aiKey: null, settings: { priceIQD: null }, isAdmin: false, lectures: null, outputs: {}, authReady: false, route: null };
-function subState() { const p = S.profile || {}; if ((p.subscriptionUntil || 0) > Date.now()) return 'active'; if (!p.trialUsed) return 'trial'; return 'ended'; }
+// The free trial (one lecture, each method once) is spent by the first result made from the trial lecture, not by
+// uploading it (v2.10): until then the student may replace the lecture. trialUsed still means "a trial lecture is
+// saved"; trialSpentAt marks the first result. Anyone who ever paid counts as spent.
+function trialSpent(p) { p = p || S.profile || {}; return !!p.trialSpentAt || everPaid(p); }
+function subState() { const p = S.profile || {}; if ((p.subscriptionUntil || 0) > Date.now()) return 'active'; if (!p.trialUsed || !trialSpent(p)) return 'trial'; return 'ended'; }
+// The trial lecture the student may still replace (saved, nothing made from it yet), or null.
+function swappableTrial() { const p = S.profile || {}; return subState() === 'trial' && p.trialUsed && p.trialLectureId ? (S.lectures || []).find(l => l.id === p.trialLectureId) || null : null; }
+const Trial = {
+  _sync: null,
+  // Accounts from before v2.10 have no trialSpentAt: their trial lecture's results are looked at once.
+  sync() {
+    const p = S.profile || {};
+    if (this._sync) return this._sync;
+    if (!S.user || !p.trialUsed || p.trialSpentAt || everPaid(p) || !p.trialLectureId) return Promise.resolve();
+    this._sync = getOutputs(p.trialLectureId).then(list => { if (list.length) return this.mark(Math.min(...list.map(o => o.createdAt || Date.now()))); }).catch(() => { this._sync = null; });
+    return this._sync;
+  },
+  async mark(at) {
+    if (!S.profile || S.profile.trialSpentAt) return;
+    setProfile({ trialSpentAt: at });
+    try { await Store.set('users', S.user.uid, { trialSpentAt: at }, { merge: true }); } catch (e) { /* written again at the next result */ }
+  },
+  // The first result made from the trial lecture spends the trial.
+  spend(lec) { if (subState() !== 'active' && isTrialLecture(lec) && !(S.profile || {}).trialSpentAt) this.mark(Date.now()); }
+};
 function canUseTrialHere() { const f = LS.get('lecture.trialDevice'); return !f || f === S.user.uid; }
 function canUpload() { const s = subState(); return s === 'active' || (s === 'trial' && canUseTrialHere()); }
 function isTrialLecture(l) { return !!(l && l.isTrial && S.profile && S.profile.trialLectureId === l.id); }
@@ -2949,7 +2978,7 @@ const usd = (n) => h('bdi', { dir: 'ltr' }, '$' + n);
 const planPrice = (pl) => pl.usd != null ? usd(pl.usd) : fmtIQD(pl.price);
 function subscribeText(pl, referrer) {
   const p = S.profile || {};
-  const lines = ['مرحبًا، أريد تفعيل اشتراكي في ليكچر.'];
+  const lines = [(p.subscriptionUntil || 0) > 0 ? 'مرحبًا، أريد تجديد اشتراكي في ليكچر.' : 'مرحبًا، أريد تفعيل اشتراكي في ليكچر.'];
   if (referrer) lines.push('نصحني بليكچر: ' + referrer);
   if (pl) lines.push('الباقة: ' + pl.label + ' — ' + (pl.usd != null ? '$' + pl.usd : fmtIQD(pl.price)));
   if (pl && pl.usd != null) lines.push('طريقة الدفع: ويسترن يونيون، الاستلام في العراق بالدينار العراقي', 'رقم الحوالة MTCN: ', 'البلد: ' + (p.country || ''));
@@ -3098,7 +3127,7 @@ async function handleUser(u) {
   S.aiKey = LS.get('lecture.k.' + u.uid);
   if (!S.aiKey) { try { const sec = await Store.get('secrets', u.uid); if (sec && sec.k) { S.aiKey = sec.k; LS.set('lecture.k.' + u.uid, sec.k); } } catch (e) { /* offline: ask again later */ } }
   loadSettings();
-  Track.seen();
+  Track.seen(); Trial._sync = null;
   route();
 }
 // Demo mode only (no Firebase): the owner opens the link once with ?owner=1 on her device. With Firebase, ADMIN_UIDS decides.
@@ -3207,7 +3236,7 @@ const CHATS = {
     // 'return' = first open of a later visit after the trial; any other moment = the student just hit the limit.
     opening: (where) => where === 'return'
       ? ['هلا' + (firstName() ? ' ' + firstName() : '') + '، نورت ليكچر من جديد',
-        'شفنا إنك جربته' + (trialSubject() ? ' على محاضرة ' + trialSubject() : '') + '، وخلصت تجربتك المجانية',
+        'شفنا إنك جربته' + (trialSubject() ? ' على محاضرة ' + trialSubject() : ''),
         'نريد نسمع منك بصراحة: شنو اللي مخليك تتردد؟']
       : ['هلا' + (firstName() ? ' ' + firstName() : ''),
         'شفنا إنك جربت ليكچر' + (trialSubject() ? ' على محاضرة ' + trialSubject() : '') + '، وخلصت تجربتك المجانية',
@@ -3254,7 +3283,7 @@ const Chat = {
     const n = ((p.asked || {})[q] || {}).n || 0;
     if (q === 'refer') return n < 1;
     if (everPaid(p) || p[q] || n >= 2) return false;
-    if (q === 'whySub') return !!p.trialUsed;
+    if (q === 'whySub') return !!p.trialSpentAt;
     if (q === 'whyKey') return !S.aiKey;
     if (q === 'whyUpload') return !!S.aiKey && !p.trialUsed && (!p.keyAt || p.keyAt < BOOT_AT) && !(S.lectures && S.lectures.length);
     return false;
@@ -3554,10 +3583,56 @@ function statusCard() {
   const s = subState(); const p = S.profile;
   let pill, text, cta = null;
   if (s === 'active') { pill = h('span', { class: 'status-pill chip green' }, icon('check', 16), 'مشترك'); text = 'اشتراكك فعّال حتى ' + fmtDate(p.subscriptionUntil) + '.'; }
+  else if (s === 'trial' && swappableTrial()) { pill = h('span', { class: 'status-pill chip amber' }, 'تجربة مجانية'); text = 'تجربتك المجانية على محاضرة "' + swappableTrial().title + '": كل طريقة مرة واحدة. ولأنك لم تنشئ منها شيئًا بعد، تستطيع تبديلها بمحاضرة أخرى من زر "ارفع محاضرة".'; }
   else if (s === 'trial') { pill = h('span', { class: 'status-pill chip amber' }, 'تجربة مجانية'); text = canUseTrialHere() ? 'لديك تجربة مجانية: محاضرة واحدة من محاضراتك، وكل طريقة مرة واحدة.' : 'استُعملت التجربة المجانية على هذا الجهاز من حساب آخر.'; if (!canUseTrialHere()) cta = subscribeBtn('اعرض الباقات', 'btn-primary btn-sm'); }
-  else { pill = h('span', { class: 'status-pill chip red' }, p.subscriptionUntil ? 'انتهى الاشتراك' : 'انتهت التجربة'); text = 'تستطيع فتح كل ما أنشأته سابقًا. اشترك لترفع محاضرات جديدة.'; cta = subscribeBtn('اعرض الباقات', 'btn-primary btn-sm'); }
+  // After the first result the trial lecture stays open: each method it has not tried yet can still be tried once.
+  else if (!everPaid(p) && (S.lectures || []).some(l => l.id === p.trialLectureId)) { const tl = S.lectures.find(l => l.id === p.trialLectureId); pill = h('span', { class: 'status-pill chip amber' }, 'تجربة مجانية'); text = 'محاضرة تجربتك "' + tl.title + '": جرّب عليها الطرق التي لم تجربها بعد، كل طريقة مرة واحدة. ولرفع محاضرات جديدة اشترك.'; cta = subscribeBtn('اعرض الباقات', 'btn-primary btn-sm'); }
+  else { pill = h('span', { class: 'status-pill chip red' }, p.subscriptionUntil ? 'انتهى الاشتراك' : 'انتهت التجربة'); text = 'تستطيع فتح كل ما أنشأته سابقًا. اشترك لترفع محاضرات جديدة.'; cta = renewCard() ? null : subscribeBtn('اعرض الباقات', 'btn-primary btn-sm'); }
   const first = (p.displayName || '').split(/\s+/)[0];
   return h('div', { class: 'card stack' }, h('div', { class: 'spread' }, h('h3', { style: 'margin:0' }, 'أهلًا ', first || ''), pill), h('p', { class: 'small muted', style: 'margin:0' }, text), cta);
+}
+// Renewal, in the words Zainab approved on 2026-12-25: a card from 3 days before the end of a paid subscription
+// (and for 30 days after it), and one bubble from the support team on the last day.
+const fmtNum = (n) => Number(n).toLocaleString('en-US');
+function leftWords(until) { const d = Math.max(1, Math.ceil((until - Date.now()) / DAY_MS)); return d === 1 ? 'يوم واحد' : d === 2 ? 'يومين' : d + ' أيام'; }
+function renewPlanLine() {
+  const list = plans(), lo = list[0], hi = list.find(x => x.best) || list[list.length - 1];
+  if (!lo || !hi || lo === hi) return '';
+  const k = hi.days / lo.days, name = hi.days === 90 ? 'الثلاث أشهر' : hi.days === 180 ? 'الست أشهر' : hi.label;
+  const every = lo.days === 30 ? 'كل شهر' : lo.days === 90 ? 'كل ثلاث أشهر' : 'كل مرة';
+  if (hi.usd != null) { const full = lo.usd * k; return full > hi.usd ? 'وباقة ' + name + ' بـ$' + hi.usd + ' بدل $' + full + '، وتريحك من الدفع ' + every : ''; }
+  const full = lo.price * k; return full > hi.price ? 'وباقة ' + name + ' بـ' + fmtNum(hi.price) + ' دينار بدل ' + fmtNum(full) + '، وتريحك من الدفع ' + every : '';
+}
+function renewCard() {
+  const p = S.profile || {}, until = p.subscriptionUntil || 0, left = until - Date.now();
+  if (!until || left > 3 * DAY_MS || left < -30 * DAY_MS) return null;
+  const lines = [];
+  if (left > 0) {
+    lines.push('باقي على اشتراكك ' + leftWords(until) + '، ينتهي يوم ' + fmtDate(until));
+    const n = (S.lectures || []).length, m = p.outputs || 0;
+    if (n) lines.push('لحد هسه درست بليكچر ' + n + ' محاضرة' + (m ? '، وسويت ' + m + ' نتيجة' : ''));
+    lines.push('جدد من هسه حتى ما ينقطع عليك شي، وأيامك الباقية ما تروح، تنضاف للاشتراك الجديد');
+    const best = renewPlanLine(); if (best) lines.push(best);
+  } else lines.push('خلص اشتراكك، بس محاضراتك ونتائجك كلها محفوظة وتكدر تفتحها', 'جدد وكمل من وين ما وقفت');
+  return h('div', { class: 'card stack renew', style: 'margin-top:12px' },
+    lines.map((l, i) => h(i ? 'p' : 'b', { style: 'margin:0' + (i ? ';line-height:1.8' : '') }, l)),
+    h('button', { class: 'btn btn-primary', type: 'button', style: 'align-self:flex-start', onclick: () => go('subscribe') }, 'جدد اشتراكي'),
+    h('p', { class: 'small muted', style: 'margin:0' }, 'وكل صديق يشترك بتوصيتك، شهر مجاني إلك'));
+}
+function dayKey(t) { const d = new Date(t); return d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate(); }
+function renewChat() {
+  const p = S.profile || {}, until = p.subscriptionUntil || 0, now = Date.now();
+  if (!S.user || until <= now) return;
+  const today = dayKey(now), end = dayKey(until), tomorrow = dayKey(now + DAY_MS);
+  if (end !== today && end !== tomorrow) return;
+  const a = (p.asked || {}).renew || {};
+  if (a.until === until || Chat.shown.renew) return;
+  setTimeout(() => {
+    if (Chat.shown.renew || document.querySelector('.chatsheet') || !/^#\/home/.test(location.hash || '#/home')) return;
+    Chat.shown.renew = true; Chat.mark('renew', { n: (a.n || 0) + 1, at: Date.now(), where: 'home', until });
+    const ui = chatShell(); ui.done();
+    ui.say(['هلا' + (firstName() ? ' ' + firstName() : '') + '، اشتراكك ينتهي ' + (end === today ? 'اليوم' : 'باچر'), 'إذا ليكچر فادك، جدده هسه وكمل وياه بدون انقطاع', chatAction(['جدد اشتراكي', 'subscribe'], ui.close)]);
+  }, 1500);
 }
 /* ---------- subjects: every lecture belongs to a course; "my lectures" is a shelf of courses ---------- */
 const SUBJECT_HINTS = ['Pharmacology', 'Pharmaceutics', 'Industrial Pharmacy', 'Pharmaceutical Chemistry', 'Pharmacognosy', 'Clinical Pharmacy', 'Microbiology', 'Biochemistry', 'Physiology', 'Pharmaceutical Calculations'];
@@ -3618,7 +3693,7 @@ async function screenSubject(name) {
 }
 async function screenHome() {
   const v = frame({ title: 'محاضراتي', nav: 'home' });
-  v.append(statusCard());
+  const top = h('div'); top.append(statusCard(), renewCard() || ''); v.append(top);
   const pc = pendingCodeCard(); if (pc) v.append(pc);
   const up = h('button', { class: 'btn btn-primary btn-big btn-block', type: 'button', style: 'margin-top:16px', onclick() { if (canUpload()) go('upload'); else go('account'); } }, icon('upload', 24), 'ارفع محاضرة');
   const feature = (route, ic, title, text) => h('a', { class: 'card feature', href: '#/' + route }, h('span', { class: 'mi' }, icon(ic, 24)), h('span', { class: 'meta' }, h('b', null, title), h('span', { class: 'small muted' }, text)), h('span', { class: 'chev', 'aria-hidden': 'true' }, icon('back', 20)));
@@ -3638,12 +3713,13 @@ async function screenHome() {
   const load = async (force) => {
     list.textContent = ''; list.append(skeleton(3));
     try {
-      const ls = await getLectures(force); list.textContent = ''; galTop.textContent = ''; galEnd.textContent = '';
-      Chat.maybe('whyUpload', 'home', 1200);
+      const ls = await getLectures(force); await Trial.sync(); list.textContent = ''; galTop.textContent = ''; galEnd.textContent = '';
+      top.replaceChildren(statusCard(), renewCard() || '');
+      Chat.maybe('whyUpload', 'home', 1200); renewChat();
       // A student whose trial was used at least an hour before this visit is asked as soon as he comes back,
       // without waiting for him to reach a lock (most return only to look at their trial lecture).
       const tp = S.profile || {};
-      if (tp.trialUsed && (!tp.trialAt || BOOT_AT - tp.trialAt > 3600e3)) Chat.maybe('whySub', 'return', 1500);
+      if (tp.trialSpentAt && BOOT_AT - tp.trialSpentAt > 3600e3) Chat.maybe('whySub', 'return', 1500);
       if (!ls.length) galTop.append(h('div', { style: 'margin-top:20px' }, methodsGallery()));
       else galEnd.append(h('details', { class: 'allm galmore' }, h('summary', null, h('span', null, 'تعرّف على الطرق الـ' + N_MODES()), h('span', { class: 'chip' }, String(Object.keys(MODES).length))), methodsGallery(false)));
       if (!ls.length) { list.append(emptyState('file', 'لا توجد محاضرات بعد', 'ارفع ملف محاضرتك (' + READS + ')، وستظهر هنا مع كل ما تنشئه منها.', canUpload() ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => go('upload') }, icon('upload', 20), 'ارفع محاضرتك الأولى') : null)); return; }
@@ -3786,8 +3862,26 @@ async function prepareLecture(lecture, blob, pre, onPages) {
 async function screenUpload() {
   const v = frame({ title: 'رفع محاضرة', back: 'home' });
   if (!canUpload()) { v.append(lockedState(subState() === 'trial' ? 'استُعملت التجربة المجانية على هذا الجهاز من حساب آخر.' : null)); return; }
-  if (subState() === 'trial') v.append(h('div', { class: 'note' }, 'هذه محاضرة تجربتك المجانية: اختر محاضرة حقيقية من محاضراتك. تستطيع تجربة كل طريقة عليها مرة واحدة.'));
+  // A saved trial lecture with nothing made from it can be replaced (v2.10). Its results are checked first.
+  let swapFrom = null;
+  if (subState() === 'trial' && S.profile.trialUsed) {
+    await getLectures(); await Trial.sync();
+    const cur = swappableTrial();
+    if (cur && (await getOutputs(cur.id, true)).length) { await Trial.mark(Date.now()); v.append(lockedState()); return; }
+    if (subState() !== 'trial') { v.append(lockedState()); return; }
+    swapFrom = cur;
+  }
   const area = h('div', { class: 'stack', style: 'margin-top:12px' }); v.append(area);
+  if (swapFrom) {
+    const go2 = await new Promise(res => area.append(h('div', { class: 'card stack' }, h('h3', { style: 'margin:0' }, 'تبديل محاضرة التجربة'),
+      h('p', { style: 'margin:0;line-height:1.9' }, 'تجربتك المجانية على محاضرة واحدة، ومحاضرتك الحالية هي "' + swapFrom.title + '". لم تنشئ منها شيئًا بعد، فتستطيع تبديلها بمحاضرة أخرى.'),
+      h('p', { class: 'small muted', style: 'margin:0' }, 'عند رفع المحاضرة الجديدة نحذف "' + swapFrom.title + '" وتصبح الجديدة محاضرة تجربتك.'),
+      h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => res(true) }, 'بدّلها: ارفع محاضرة أخرى'),
+      h('button', { class: 'btn btn-ghost btn-block', type: 'button', onclick: () => res(false) }, 'ارجع إلى محاضرة التجربة'))));
+    if (!go2) { go('lecture/' + encodeURIComponent(swapFrom.id)); return; }
+    area.textContent = '';
+  }
+  if (subState() === 'trial') v.insertBefore(h('div', { class: 'note' }, swapFrom ? 'المحاضرة التي ترفعها الآن تصبح محاضرة تجربتك، وتجرّب عليها كل طريقة مرة واحدة.' : 'هذه محاضرة تجربتك المجانية: اختر محاضرة حقيقية من محاضراتك. تستطيع تجربة كل طريقة عليها مرة واحدة.'), area);
   const fileIn = h('input', { type: 'file', accept: PICK_ACCEPT(), id: 'pdf', class: 'sr' });
   // First step, and required: the course. "My lectures" is arranged by it.
   let subjectVal = cleanSubject(S.presetSubject); S.presetSubject = '';
@@ -3848,7 +3942,15 @@ async function screenUpload() {
       const lec = { ownerUid: S.user.uid, title, subject, pageCount: pre.pages, fileName: file.name, sizeBytes: file.size, fileHash: pre.hash, status: 'processing', textJson: '', mapJson: '', errorMsg: '', isTrial: trial, createdAt: Date.now() };
       if (pre.srcType) { lec.srcType = pre.srcType; if (pre.estimated) lec.pagesEstimated = true; }
       progress(0);
-      saved(await Store.set('lectures', id, lec)); lec.id = id; hydrateLecture(lec); if (S.lectures) S.lectures.unshift(lec);
+      if (trial && S.profile.trialUsed) {
+        // Replacing the trial lecture: the new lecture, the account pointing at it and the old one's removal in one
+        // write, so the database never holds two trial lectures or none.
+        const ops = [{ op: 'set', col: 'lectures', id, data: lec }, { op: 'set', col: 'users', id: S.user.uid, data: { trialLectureId: id }, merge: true }];
+        if (swapFrom) ops.push({ op: 'del', col: 'lectures', id: swapFrom.id });
+        saved(await Store.batch(ops)); setProfile({ trialLectureId: id });
+        if (swapFrom) { if (S.lectures) S.lectures = S.lectures.filter(l => l.id !== swapFrom.id); delete S.outputs[swapFrom.id]; FileVault.drop(swapFrom.id); toast('حذفنا "' + swapFrom.title + '"، وصارت الجديدة محاضرة تجربتك.'); }
+      } else saved(await Store.set('lectures', id, lec));
+      lec.id = id; hydrateLecture(lec); if (S.lectures) S.lectures.unshift(lec);
       progress(1);
       const kept = await FileVault.put(id, file);
       if (!kept) toast('تعذّر حفظ الملف على جهازك، سيبقى متاحًا حتى تغلق التطبيق.');
@@ -3996,7 +4098,8 @@ async function screenLecture(id, segArg) {
     v.append(allMethods(lec, outs, true));
     return;
   }
-  if (isTrialLecture(lec) && subState() !== 'active') v.append(h('div', { class: 'note', style: 'margin-top:12px' }, 'محاضرة التجربة: تستطيع استعمال كل طريقة مرة واحدة. ما تنشئه يبقى محفوظًا لك.'));
+  if (isTrialLecture(lec) && subState() !== 'active') v.append(h('div', { class: 'note stack', style: 'margin-top:12px;gap:8px' }, h('span', null, 'محاضرة التجربة: تستطيع استعمال كل طريقة مرة واحدة. ما تنشئه يبقى محفوظًا لك.'),
+    swappableTrial() === lec ? h('span', null, 'لم تنشئ منها شيئًا بعد، فإن لم تكن المحاضرة التي تريد تجربتها فتستطيع تبديلها. ', h('a', { href: '#/upload' }, 'بدّل محاضرة التجربة')) : null));
   const segs = lectureSegs(lec); const seg = segs && segs[Number(segArg) - 1] ? Number(segArg) : 0;
   if (seg) {
     const sg = segs[seg - 1]; $('#topbar h1').textContent = 'الجزء ' + seg;
@@ -4212,7 +4315,7 @@ async function createOutput(lecture, mode, part, opts, onProgress) {
   if (seg) keepSegs(lecture);
   const id = lecture.id + '_' + mode + (seg ? '_s' + seg : '') + '_' + part;
   const doc = { ownerUid: S.user.uid, lectureId: lecture.id, mode, part, seg, contentJson: JSON.stringify(content), translationJson: '', regenCount: 0, lastScore: null, lastTotal: null, studentText: opts.studentText || '', sectionTitle: opts.sectionTitle || '', label: opts.scopeLabel || '', scopePages: opts.scopePages || [], createdAt: Date.now() };
-  saved(await Store.set('outputs', id, doc)); Track.output();
+  saved(await Store.set('outputs', id, doc)); Track.output(); Trial.spend(lecture);
   doc.id = id; doc.content = content;
   (S.outputs[lecture.id] = S.outputs[lecture.id] || []).push(doc);
   return doc;
@@ -4817,6 +4920,9 @@ function referrals(users, now) {
   return h('div', { class: 'stack', style: 'margin-top:8px' }, h('b', { class: 'small' }, 'التوصيات: شهر مجاني لكل صديق اشترك'),
     list.map(([mail, us]) => h('div', { class: 'xs' }, h('bdi', { dir: 'ltr' }, mail), known.has(mail) ? '' : ' (ليس له حساب)', ' ← نصح ' + us.length + '، اشترك منهم ' + us.filter(u => (u.subscriptionUntil || 0) > 0).length)));
 }
+// A student tried the app when he made a result from his trial lecture (v2.10: trialSpentAt). Accounts not opened since
+// v2.10 are judged by the result count tracked since v2.6, and accounts never opened since then by the old flag.
+const spentOf = (u) => !!u.trialSpentAt || ('lastSeen' in u ? (u.outputs || 0) > 0 : !!u.trialUsed);
 function ownerFunnel(users, now) {
   const tracked = users.filter(u => u.lastSeen);
   const uploaded = users.filter(u => u.trialUsed || (u.subscriptionUntil || 0) > 0).length;
@@ -5139,10 +5245,14 @@ async function screenAdmin() {
       try {
         const users = await Store.list('users'); const now = Date.now();
         const active = users.filter(u => (u.subscriptionUntil || 0) > now).sort((a, b) => a.subscriptionUntil - b.subscriptionUntil);
-        const trialDone = users.filter(u => u.trialUsed && !((u.subscriptionUntil || 0) > now)).length;
+        const trialDone = users.filter(u => spentOf(u) && !everPaid(u)).length;
+        const ending = active.filter(u => u.subscriptionUntil - now <= 3 * DAY_MS);
         pane.textContent = '';
         pane.append(h('div', { class: 'modes' }, h('div', { class: 'card' }, h('div', { class: 'small muted' }, 'كل الحسابات'), h('b', { style: 'font-size:24px' }, String(users.length))), h('div', { class: 'card' }, h('div', { class: 'small muted' }, 'مشتركون الآن'), h('b', { style: 'font-size:24px' }, String(active.length)))),
           h('p', { class: 'small muted' }, 'جرّبوا ولم يشتركوا بعد: ' + trialDone),
+          ending.length ? h('div', { class: 'card stack', style: 'margin-top:12px' }, h('b', null, 'ينتهي اشتراكهم خلال 3 أيام (' + ending.length + ')'),
+            h('p', { class: 'xs muted', style: 'margin:0' }, 'تظهر لهم بطاقة التجديد في الرئيسية، ورسالة من فريق الدعم في يومهم الأخير.'),
+            ending.map(u => h('div', { class: 'spread' }, h('span', null, t('b', u.displayName || '—'), ' ', h('bdi', { class: 'xs muted', dir: 'ltr' }, u.email || '')), h('span', { class: 'chip amber' }, 'ينتهي ' + fmtDate(u.subscriptionUntil))))) : null,
           h('h2', null, 'المشتركون'));
         if (!active.length) pane.append(h('p', { class: 'muted small' }, 'لا يوجد مشترك فعّال الآن.'));
         else pane.append(h('div', { class: 'card flat' }, active.map(u => h('div', { class: 'item', style: 'padding:8px 0;border-bottom:1px solid var(--line)' }, h('div', { class: 'spread' }, t('b', u.displayName || '—'), h('span', { class: 'chip' + (u.subscriptionUntil - now < 5 * DAY_MS ? ' amber' : '') }, 'حتى ' + fmtDate(u.subscriptionUntil))), u.email ? h('div', { class: 'xs muted ltr', dir: 'ltr' }, u.email) : null))));
@@ -5152,13 +5262,13 @@ async function screenAdmin() {
         // Everyone who signed in at least once, newest first, with a button that copies all the emails at once.
         const all = users.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
         const emails = [...new Set(all.map(u => (u.email || '').trim()).filter(Boolean))];
-        const status = (u) => (u.subscriptionUntil || 0) > now ? ['مشترك حتى ' + fmtDate(u.subscriptionUntil), ' green'] : u.trialUsed ? ['جرّب ولم يشترك', ' amber'] : ['لم يرفع محاضرة بعد', ' gray'];
+        const status = (u) => (u.subscriptionUntil || 0) > now ? ['مشترك حتى ' + fmtDate(u.subscriptionUntil), ' green'] : (u.subscriptionUntil || 0) > 0 ? ['انتهى اشتراكه ' + fmtDate(u.subscriptionUntil), ' red'] : spentOf(u) ? ['جرّب ولم يشترك', ' amber'] : u.trialUsed ? ['رفع محاضرة ولم ينشئ نتيجة', ' gray'] : ['لم يرفع محاضرة بعد', ' gray'];
         pane.append(h('div', { class: 'spread', style: 'margin-top:24px' }, h('h2', { style: 'margin:0' }, 'كل المسجّلين (' + all.length + ')'),
           emails.length ? h('button', { class: 'btn btn-soft btn-sm', type: 'button', onclick: () => copyText(emails.join('\n')) }, icon('copy', 18), 'انسخ كل الإيميلات') : null),
           h('p', { class: 'xs muted' }, 'كل من سجّل الدخول مرة واحدة على الأقل، الأحدث أولًا.'),
           // Emails for a come-back message: only students the support chat will still greet on return
           // (trial used, never paid, not answered, asked fewer than twice), so the message's promise holds.
-          (() => { const back = [...new Set(all.filter(u => !ADMIN_UIDS.includes(u.id) && u.trialUsed && !everPaid(u) && !u.whySub && (((u.asked || {}).whySub || {}).n || 0) < 2)
+          (() => { const back = [...new Set(all.filter(u => !ADMIN_UIDS.includes(u.id) && spentOf(u) && !everPaid(u) && !u.whySub && (((u.asked || {}).whySub || {}).n || 0) < 2)
               .map(u => (u.email || '').trim()).filter(Boolean))];
             return back.length ? h('div', { class: 'card flat stack', style: 'margin-bottom:12px' },
               h('button', { class: 'btn btn-soft btn-sm', type: 'button', style: 'align-self:flex-start', onclick: () => copyText(back.join('\n')) }, icon('copy', 18), 'انسخ إيميلات من جرّب ولم يشترك قط (' + back.length + ')'),
@@ -5497,7 +5607,7 @@ async function screenLab(v, lec, outs) {
       const t0 = Date.now(); const explain = await aiLabExplain(lec, R, list, pairs); if (AIX.liteAt >= t0) explain._lite = true;
       const id = lec.id + '_lab_1';
       const doc = { ownerUid: S.user.uid, lectureId: lec.id, mode: 'lab', part: 1, contentJson: JSON.stringify({ explain, pairs: pairs.map(p => ({ a: p.a.id, b: p.b.id, sim: p.sim })) }), translationJson: '', regenCount: 0, lastScore: null, lastTotal: null, studentText: '', sectionTitle: '', label: '', scopePages: [], createdAt: Date.now() };
-      saved(await Store.set('outputs', id, doc)); Track.output(); doc.id = id; doc.content = JSON.parse(doc.contentJson); (S.outputs[lec.id] = S.outputs[lec.id] || []).push(doc); out = doc;
+      saved(await Store.set('outputs', id, doc)); Track.output(); Trial.spend(lec); doc.id = id; doc.content = JSON.parse(doc.contentJson); (S.outputs[lec.id] = S.outputs[lec.id] || []).push(doc); out = doc;
     }
   } catch (e) { body.textContent = ''; body.append(errorState(e, () => screenLab((body.remove(), v), lec, outs))); return; }
   body.textContent = ''; body.append(labView(R, lec, out));
