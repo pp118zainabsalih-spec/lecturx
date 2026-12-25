@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.10 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.11 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -221,6 +221,7 @@ dialog::backdrop{background:rgba(20,30,25,.45)}
 .bub{max-width:86%;padding:10px 14px;border-radius:16px;line-height:1.6;font-size:var(--fs-sm)}
 .bub.them{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-start-start-radius:6px}
 .keypic{display:inline-block;align-self:flex-start;direction:ltr;font:700 13px/1 Arial,sans-serif;color:#1A73E8;background:#fff;border:1.5px solid #1A73E8;border-radius:8px;padding:7px 12px;margin:2px 0}
+.keypair{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:2px 0 6px}
 .bubpic svg{display:block;width:100%;height:auto;border-radius:10px}
 ol.substeps{margin:6px 0 0;padding-inline-start:20px;display:grid;gap:10px}
 ol.substeps li p{margin:0 0 6px;line-height:1.9}
@@ -541,7 +542,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.10</footer>
+  <footer class="ver" id="ver">ليكچر v2.11</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -550,7 +551,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.10' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.11' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -3217,9 +3218,9 @@ function keyWalk() {
   const bub = (...kids) => h('div', { class: 'bub them stack', style: 'gap:8px' }, ...kids);
   return ['ولا يهمك، نمشي وياك خطوة خطوة',
     bub(h('span', null, 'الخطوة ١: اضغط "افتح صفحة التفعيل" وادخل بحساب جيميل شخصي')),
-    bub(h('span', null, 'الخطوة ٢: بصفحة غوغل دوّر على مستطيل مكتوب بيه:'), keyBtnPic('Create API key'), h('span', null, 'واضغطه'), pic(ACT_ILLUSTRATION)),
-    bub(h('span', null, 'الخطوة ٣: إذا طلعتلك نافذة تطلب اسم أو مشروع، لا تغيّر شي، واضغط الزر اللي تحتها:'), keyBtnPic('Create key')),
-    bub(h('span', null, 'الخطوة ٤: راح تطلعلك أكثر من شغلة. دوّر على كلمة:'), keyBtnPic('API key'), h('span', null, 'وجنبها زر النسخ، شكله مربعين فوق بعض. اضغطه وينسخلك الرمز'), pic(COPY_ILLUSTRATION)),
+    bub(h('span', null, 'الخطوة ٢: بصفحة غوغل دوّر على مستطيل مكتوب بيه:'), keyBtnPair('Create API key', 'إنشاء مفتاح API'), h('span', null, 'حسب لغة صفحتك، واضغطه'), pic(ACT_ILLUSTRATION)),
+    bub(h('span', null, 'الخطوة ٣: إذا طلعتلك نافذة تطلب اسم أو مشروع، لا تغيّر شي، واضغط الزر اللي تحتها:'), keyBtnPair('Create key', 'إنشاء مفتاح')),
+    bub(h('span', null, 'الخطوة ٤: راح تطلعلك أكثر من شغلة. دوّر على كلمة:'), keyBtnPair('API key', 'مفتاح API'), h('span', null, 'وجنبها زر النسخ، شكله مربعين فوق بعض. اضغطه وينسخلك الرمز'), pic(COPY_ILLUSTRATION)),
     bub(h('span', null, 'الخطوة ٥: ' + KEY_BACK[d] + '، واضغط "الصق الرمز" وبعدها "تفعيل"'))];
 }
 // Under each answer: "open in Chrome" for Android inside Instagram, otherwise WhatsApp with everything filled in.
@@ -3476,7 +3477,10 @@ const ACT_ILLUSTRATION = '<svg viewBox="0 0 320 196" xmlns="http://www.w3.org/20
 // What the student sees after "Create API key": the line "API key" with the copy button (two squares) beside it.
 const COPY_ILLUSTRATION = '<svg viewBox="0 0 320 150" xmlns="http://www.w3.org/2000/svg" direction="ltr" style="direction:ltr" role="img" aria-label="كلمة API key وبجانبها زر النسخ"><rect x="6" y="6" width="308" height="138" rx="12" fill="#fff" stroke="#CFC3A6" stroke-width="2"/><rect x="22" y="22" width="120" height="8" rx="4" fill="#DCD3BF"/><rect x="22" y="38" width="200" height="6" rx="3" fill="#EEE8DA"/><text x="22" y="76" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#3C4043">API key</text><rect x="22" y="86" width="222" height="30" rx="6" fill="#F7F4EC" stroke="#DCD3BF"/><text x="32" y="106" font-family="Courier New,monospace" font-size="12" fill="#5F6368">AIzaSy\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022</text><g fill="none" stroke="#1A73E8" stroke-width="2.4" stroke-linejoin="round"><rect x="266" y="88" width="16" height="18" rx="3"/><path d="M262 98 V112 a3 3 0 0 0 3 3 H276"/></g><ellipse cx="273" cy="101" rx="24" ry="22" fill="none" stroke="#E0A100" stroke-width="3.5" stroke-dasharray="7 5"/><path d="M240 140 L256 122" stroke="#E0A100" stroke-width="3.5" stroke-linecap="round"/><path d="M249 121 L257 120 L257 128" fill="none" stroke="#E0A100" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // A button of Google's page drawn as it looks, for the instructions (its words stay in English, as on the page).
-const keyBtnPic = (t) => h('span', { class: 'keypic', dir: 'ltr' }, t);
+const keyBtnPic = (t) => h('span', { class: 'keypic', dir: /[\u0600-\u06FF]/.test(t) ? 'rtl' : 'ltr' }, t);
+// Google's page follows the language of the student's Google account, so each button is shown in English and in
+// Arabic (v2.11: students sent screenshots with "إنشاء مفتاح API").
+const keyBtnPair = (en, ar) => h('span', { class: 'keypair' }, keyBtnPic(en), h('span', { class: 'small muted' }, 'أو'), keyBtnPic(ar));
 function screenActivate(first) {
   const backTo = LS.get('lecture.afterActivate');
   const v = frame({ title: S.aiKey ? 'تفعيل حسابك' : 'شغّل أستاذك', back: backTo ? 'lecture/' + encodeURIComponent(backTo) : 'account', nav: 'account' });
@@ -3536,9 +3540,9 @@ function screenActivate(first) {
       h('li', null, h('h3', null, 'في المرة الأولى فقط: وافق على الشروط'), h('p', { class: 'small muted' }, 'تظهر نافذة شروط غوغل. ضع علامة الموافقة ثم اضغط زر المتابعة. لن تظهر لك مرة أخرى.')),
       h('li', null, h('h3', null, 'أنشئ الرمز وانسخه'),
         h('ol', { class: 'substeps' },
-          h('li', null, h('p', null, 'ابحث عن مستطيل مكتوب فيه ', keyBtnPic('Create API key'), ' واضغطه.'), ill),
-          h('li', null, h('p', null, 'إن ظهرت نافذة تطلب اسمًا أو مشروعًا فلا تغيّر شيئًا، واضغط الزر الذي في أسفلها:'), keyBtnPic('Create key')),
-          h('li', null, h('p', null, 'ستظهر لك أشياء عدة. ابحث عن كلمة ', bdi('API\u00a0key'), '، وبجانبها زر النسخ: مربّعان فوق بعضهما. اضغطه فيُنسخ الرمز.'), copyIll)),
+          h('li', null, h('p', null, 'ابحث عن مستطيل مكتوب فيه، حسب لغة صفحتك:'), keyBtnPair('Create API key', 'إنشاء مفتاح API'), h('p', null, 'واضغطه.'), ill),
+          h('li', null, h('p', null, 'إن ظهرت نافذة تطلب اسمًا أو مشروعًا فلا تغيّر شيئًا، واضغط الزر الذي في أسفلها:'), keyBtnPair('Create key', 'إنشاء مفتاح')),
+          h('li', null, h('p', null, 'ستظهر لك أشياء عدة. ابحث عن كلمة:'), keyBtnPair('API key', 'مفتاح API'), h('p', null, 'وبجانبها زر النسخ: مربّعان فوق بعضهما. اضغطه فيُنسخ الرمز.'), copyIll)),
         h('p', { class: 'small muted', style: 'margin-top:8px' }, 'وإن وجدت رمزًا جاهزًا في القائمة فانسخه بزر النسخ الذي بجانبه.'),
         h('div', { class: 'note row', style: 'flex-wrap:nowrap;align-items:flex-start' }, icon('back', 20), h('span', null, returnHint()))),
       step3),
