@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.13 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.14 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -223,6 +223,13 @@ dialog::backdrop{background:rgba(20,30,25,.45)}
 .keypic{display:inline-block;align-self:flex-start;direction:ltr;font:700 13px/1 Arial,sans-serif;color:#1A73E8;background:#fff;border:1.5px solid #1A73E8;border-radius:8px;padding:7px 12px;margin:2px 0}
 .content .bi,.bi{display:block!important;margin:4px 0 0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;border-radius:0!important;font-size:.92em;line-height:1.85;color:inherit!important;opacity:.78;text-align:right;font-weight:400;font-style:normal;letter-spacing:0;white-space:normal}
 .keypair{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:2px 0 6px}
+.kvid{margin:12px 0 16px}
+.kvid-btn{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;border:2px solid var(--primary);border-radius:16px;background:var(--primary-50);color:var(--primary-700);font:inherit;text-align:start;cursor:pointer}
+.kvid-btn .ico{flex:0 0 auto;width:48px;height:48px;border-radius:50%;background:var(--primary);color:var(--on-primary);display:flex;align-items:center;justify-content:center}
+.kvid-frame{position:relative;width:min(100%,calc(78vh * 1290 / 2796));aspect-ratio:1290/2796;margin:0 auto;border-radius:18px;overflow:hidden;background:#111}
+.kvid-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.kvid.compact .kvid-frame{width:min(100%,calc(62vh * 1290 / 2796))}
+.kvid-other{display:block;margin:8px auto 0;text-align:center}
 .bubpic svg{display:block;width:100%;height:auto;border-radius:10px}
 ol.substeps{margin:6px 0 0;padding-inline-start:20px;display:grid;gap:10px}
 ol.substeps li p{margin:0 0 6px;line-height:1.9}
@@ -551,7 +558,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.13</footer>
+  <footer class="ver" id="ver">ليكچر v2.14</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -560,7 +567,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.13' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.14' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -660,6 +667,7 @@ const ICONS = {
   patient: '<circle cx="12" cy="7" r="3.2"/><path d="M5.5 20.5c.6-4 3.2-6.5 6.5-6.5s5.9 2.5 6.5 6.5"/><path d="M12 15.5v4M10 17.5h4"/>',
   moon: '<path d="M19.5 14.5A8 8 0 019.5 4.5a8 8 0 1010 10z"/><path d="M16 4.5l.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5L14 6.5l1.5-.5z"/>',
   rew: '<path d="M11 7l-5 5 5 5M18 7l-5 5 5 5"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
   fwd: '<path d="M13 7l5 5-5 5M6 7l5 5-5 5"/>',
   whatsapp: '<path d="M4.5 20l1.2-3.6A8 8 0 1112 20a8 8 0 01-3.9-1z"/><path d="M9 8.5c0 3.3 2.6 6.2 6 6.5l1-1.5-2-1-1 .8c-1-.4-2-1.4-2.4-2.4l.8-1-1-2z"/>'
 };
@@ -3254,12 +3262,37 @@ function keyHelp(k) {
   if (k === 'paste') return KEY_PASTE[/^(iphone|ipad)/.test(d) ? 'ios' : /^android/.test(d) ? 'android' : 'desktop'];
   return 'انسخه كامل مرة ثانية من زر النسخ اللي جنبه بصفحة غوغل، لا تحدده بإيدك، وبعدها اضغط الصق الرمز';
 }
+// Activation videos (v2.14): Zainab's own screen recording of the whole activation, cut to the steps, one version per
+// device (they differ only in going back to Lecture and pasting). Unlisted on YouTube, so Firebase Hosting's daily
+// transfer is untouched; the player loads only when the student taps.
+const KEY_VIDEO = { ios: 'jNFynMz2bHw', android: 'FCpwbw724JI' };
+const KEY_VIDEO_WORD = { ios: 'آيفون', android: 'أندرويد' };
+function keyVideo(opts = {}) {
+  let kind = /android/.test(deviceCtx()) ? 'android' : 'ios';
+  const box = h('div', { class: 'kvid' + (opts.compact ? ' compact' : '') });
+  const other = () => h('button', { class: 'linkbtn small kvid-other', type: 'button', onclick: () => { kind = kind === 'ios' ? 'android' : 'ios'; draw(box.querySelector('iframe') != null); } },
+    'جهازك ' + KEY_VIDEO_WORD[kind === 'ios' ? 'android' : 'ios'] + '؟ شاهد نسخته');
+  const draw = (playing) => {
+    box.textContent = '';
+    if (playing) {
+      const id = KEY_VIDEO[kind];
+      box.append(h('div', { class: 'kvid-frame' }, h('iframe', { src: 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&mute=1&playsinline=1&rel=0&loop=1&playlist=' + id,
+        title: 'فيديو تشغيل أستاذك على ' + KEY_VIDEO_WORD[kind], allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin' })), other());
+      return;
+    }
+    box.append(h('button', { class: 'kvid-btn', type: 'button', onclick: () => draw(true) },
+      h('span', { class: 'ico' }, icon('play', 24)),
+      h('span', { class: 'stack', style: 'gap:2px' }, h('b', null, opts.label || 'شاهد الطريقة كاملة بالفيديو'), h('span', { class: 'small' }, 'شاشة حقيقية على ' + KEY_VIDEO_WORD[kind] + '، 45 ثانية'))), other());
+  };
+  draw(false); return box;
+}
 // The whole Google part, one small step per bubble, with the two things to look for drawn as they look (v2.9).
 function keyWalk() {
   const d = deviceCtx(); if (KEY_ESCAPE[d]) return KEY_ESCAPE[d];
   const pic = (svg) => { const x = h('div', { class: 'bubpic' }); x.innerHTML = svg; return x; }; // constant markup
   const bub = (...kids) => h('div', { class: 'bub them stack', style: 'gap:8px' }, ...kids);
   return ['ولا يهمك، نمشي وياك خطوة خطوة',
+    bub(h('span', null, 'أسهل شي تشوف الفيديو، 45 ثانية من شاشة حقيقية. أو كمّل الخطوات تحت'), keyVideo({ compact: true, label: 'شغّل الفيديو' })),
     bub(h('span', null, 'الخطوة ١: اضغط "افتح صفحة التفعيل" وادخل بحساب جيميل شخصي')),
     bub(h('span', null, 'الخطوة ٢: بصفحة غوغل دوّر على مستطيل مكتوب بيه:'), keyBtnPair('Create API key', 'إنشاء مفتاح API'), h('span', null, 'حسب لغة صفحتك، واضغطه'), pic(ACT_ILLUSTRATION)),
     bub(h('span', null, 'الخطوة ٣: إذا طلعتلك نافذة تطلب اسم أو مشروع، لا تغيّر شي، واضغط الزر اللي تحتها:'), keyBtnPair('Create key', 'إنشاء مفتاح')),
@@ -3518,7 +3551,7 @@ function screenProfile(first) {
 }
 const ACT_ILLUSTRATION = '<svg viewBox="0 0 320 196" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="صفحة التفعيل والزر المطلوب في أعلاها"><rect x="6" y="6" width="308" height="184" rx="12" fill="#fff" stroke="#CFC3A6" stroke-width="2"/><rect x="6" y="6" width="308" height="26" rx="12" fill="#F1EDE3"/><rect x="6" y="20" width="308" height="12" fill="#F1EDE3"/><circle cx="22" cy="19" r="4" fill="#CFC3A6"/><circle cx="35" cy="19" r="4" fill="#CFC3A6"/><circle cx="48" cy="19" r="4" fill="#CFC3A6"/><rect x="18" y="46" width="60" height="132" rx="8" fill="#F7F4EC"/><rect x="26" y="58" width="44" height="6" rx="3" fill="#DCD3BF"/><rect x="26" y="74" width="36" height="6" rx="3" fill="#DCD3BF"/><rect x="26" y="90" width="40" height="6" rx="3" fill="#DCD3BF"/><rect x="92" y="50" width="80" height="8" rx="4" fill="#DCD3BF"/><rect x="92" y="96" width="206" height="14" rx="4" fill="#F1EDE3"/><rect x="92" y="118" width="206" height="14" rx="4" fill="#F1EDE3"/><rect x="92" y="140" width="150" height="14" rx="4" fill="#F1EDE3"/><rect x="196" y="44" width="104" height="26" rx="13" fill="#1A73E8"/><text x="248" y="61" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" font-weight="700" fill="#fff">Create API key</text><ellipse cx="248" cy="57" rx="66" ry="22" fill="none" stroke="#E0A100" stroke-width="3.5" stroke-dasharray="7 5"/><path d="M226 104 L238 82" stroke="#E0A100" stroke-width="3.5" stroke-linecap="round"/><path d="M231 82 L239 80 L240 88" fill="none" stroke="#E0A100" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // What the student sees after "Create API key": the line "API key" with the copy button (two squares) beside it.
-const COPY_ILLUSTRATION = '<svg viewBox="0 0 320 150" xmlns="http://www.w3.org/2000/svg" direction="ltr" style="direction:ltr" role="img" aria-label="كلمة API key وبجانبها زر النسخ"><rect x="6" y="6" width="308" height="138" rx="12" fill="#fff" stroke="#CFC3A6" stroke-width="2"/><rect x="22" y="22" width="120" height="8" rx="4" fill="#DCD3BF"/><rect x="22" y="38" width="200" height="6" rx="3" fill="#EEE8DA"/><text x="22" y="76" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#3C4043">API key</text><rect x="22" y="86" width="222" height="30" rx="6" fill="#F7F4EC" stroke="#DCD3BF"/><text x="32" y="106" font-family="Courier New,monospace" font-size="12" fill="#5F6368">AIzaSy\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022</text><g fill="none" stroke="#1A73E8" stroke-width="2.4" stroke-linejoin="round"><rect x="266" y="88" width="16" height="18" rx="3"/><path d="M262 98 V112 a3 3 0 0 0 3 3 H276"/></g><ellipse cx="273" cy="101" rx="24" ry="22" fill="none" stroke="#E0A100" stroke-width="3.5" stroke-dasharray="7 5"/><path d="M240 140 L256 122" stroke="#E0A100" stroke-width="3.5" stroke-linecap="round"/><path d="M249 121 L257 120 L257 128" fill="none" stroke="#E0A100" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const COPY_ILLUSTRATION = '<svg viewBox="0 0 320 150" xmlns="http://www.w3.org/2000/svg" direction="ltr" style="direction:ltr" role="img" aria-label="كلمة API key وبجانبها زر النسخ"><rect x="6" y="6" width="308" height="138" rx="12" fill="#fff" stroke="#CFC3A6" stroke-width="2"/><rect x="22" y="22" width="120" height="8" rx="4" fill="#DCD3BF"/><rect x="22" y="38" width="200" height="6" rx="3" fill="#EEE8DA"/><text x="22" y="76" font-family="Arial,sans-serif" font-size="13" font-weight="700" fill="#3C4043">API key</text><rect x="22" y="86" width="222" height="30" rx="6" fill="#F7F4EC" stroke="#DCD3BF"/><text x="32" y="106" font-family="Courier New,monospace" font-size="12" fill="#5F6368">\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022</text><g fill="none" stroke="#1A73E8" stroke-width="2.4" stroke-linejoin="round"><rect x="266" y="88" width="16" height="18" rx="3"/><path d="M262 98 V112 a3 3 0 0 0 3 3 H276"/></g><ellipse cx="273" cy="101" rx="24" ry="22" fill="none" stroke="#E0A100" stroke-width="3.5" stroke-dasharray="7 5"/><path d="M240 140 L256 122" stroke="#E0A100" stroke-width="3.5" stroke-linecap="round"/><path d="M249 121 L257 120 L257 128" fill="none" stroke="#E0A100" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // A button of Google's page drawn as it looks, for the instructions (its words stay in English, as on the page).
 const keyBtnPic = (t) => h('span', { class: 'keypic', dir: /[\u0600-\u06FF]/.test(t) ? 'rtl' : 'ltr' }, t);
 // Google's page follows the language of the student's Google account, so each button is shown in English and in
@@ -3591,6 +3624,7 @@ function screenActivate(first) {
   };
   if (embedded) v.append(h('div', { class: 'err', role: 'alert', style: 'margin-bottom:12px' }, 'أنت تفتح ليكچر داخل معاينة، وهي تمنع الاتصال بخدمة غوغل، فلن ينجح التفعيل هنا. افتحه من رابطه في سفاري أو كروم.'))
   v.append(h('p', { class: 'muted' }, !S.aiKey ? 'خطوة أخيرة لتشغيل أستاذك. مرة واحدة فقط، ولن نطلبها منك مرة أخرى على أي جهاز.' : 'أعد التفعيل إن طُلب منك ذلك أو غيّرت حسابك.'),
+    keyVideo(),
     h('ol', { class: 'steps-list' },
       h('li', null, h('h3', null, 'افتح صفحة التفعيل وادخل بحسابك'), h('p', { class: 'small muted' }, 'تُفتح في صفحة جديدة، وتبقى هذه الصفحة بانتظارك.'),
         h('button', { class: 'btn btn-primary', type: 'button', onclick: openKeyPage }, 'افتح صفحة التفعيل'),
