@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.11 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.12 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -542,7 +542,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.11</footer>
+  <footer class="ver" id="ver">ليكچر v2.12</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -551,7 +551,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.11' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.12' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -3117,7 +3117,7 @@ async function handleUser(u) {
   try {
     let p = await Store.get('users', u.uid);
     if (!p) {
-      p = { displayName: u.displayName || '', email: (u.email || '').toLowerCase(), track: '', stage: 0, country: '', subscriptionUntil: 0, trialUsed: false, trialLectureId: '', lastCode: '', createdAt: Date.now() };
+      p = { displayName: u.displayName || '', email: (u.email || '').toLowerCase(), track: '', stage: 0, country: '', subscriptionUntil: 0, trialUsed: false, trialLectureId: '', lastCode: '', createdAt: Date.now(), src: linkSource() };
       saved(await Store.set('users', u.uid, p)); p.id = u.uid;
     }
     S.profile = p; LS.set('lecture.profile.' + u.uid, p);
@@ -4927,30 +4927,79 @@ function referrals(users, now) {
 // A student tried the app when he made a result from his trial lecture (v2.10: trialSpentAt). Accounts not opened since
 // v2.10 are judged by the result count tracked since v2.6, and accounts never opened since then by the old flag.
 const spentOf = (u) => !!u.trialSpentAt || ('lastSeen' in u ? (u.outputs || 0) > 0 : !!u.trialUsed);
+// Since v2.12 the panel can look at one period: the accounts created since a date (an ad's first day, say), each
+// step as a share of those accounts, sign-ups per day, and the answers given in that period, newest first.
+const SRC_AR = { ad: 'الإعلان', meta: 'رابط من إنستغرام أو فيسبوك', story: 'الستوري', bio: 'رابط البايو', '': 'بلا رابط مميّز' };
+function signupDays(users, now, n) {
+  const day = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const today = day(now), rows = [];
+  for (let k = n - 1; k >= 0; k--) { const d = new Date(today); d.setDate(d.getDate() - k); rows.push([d.getTime(), 0]); }
+  users.forEach(u => { const t = day(u.createdAt || 0); const r = rows.find(x => x[0] === t); if (r) r[1]++; });
+  const max = Math.max(1, ...rows.map(r => r[1]));
+  return h('div', { class: 'stack', style: 'gap:3px;margin-top:8px' }, h('b', { class: 'small' }, 'المسجّلون الجدد في كل يوم'),
+    rows.map(([t, c]) => h('div', { class: 'xs', style: 'display:grid;grid-template-columns:7em 1fr 3em;align-items:center;gap:8px' },
+      h('span', { class: 'muted' }, ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][new Date(t).getDay()] + ' ' + new Date(t).getDate() + '/' + (new Date(t).getMonth() + 1)),
+      h('span', null, h('span', { style: 'display:block;height:8px;border-radius:4px;background:#2f6b4f;width:' + Math.max(c ? 3 : 0, Math.round(c * 100 / max)) + '%' })),
+      h('b', null, String(c)))));
+}
 function ownerFunnel(users, now) {
-  const tracked = users.filter(u => u.lastSeen);
-  const uploaded = users.filter(u => u.trialUsed || (u.subscriptionUntil || 0) > 0).length;
-  const steps = [
-    ['كل الحسابات', users.length, ''],
-    ['فتحوا التطبيق منذ بدء التتبّع', tracked.length, ''],
-    ['منهم فعّلوا المفتاح', tracked.filter(u => u.keyOn).length, 'of'],
-    ['منهم أنشؤوا نتيجة واحدة على الأقل', tracked.filter(u => (u.outputs || 0) > 0).length, 'of'],
-    ['رفعوا محاضرة (من كل الحسابات)', uploaded, ''],
-    ['مشتركون الآن', users.filter(u => (u.subscriptionUntil || 0) > now).length, '']];
-  const devs = {}; tracked.forEach(u => { const k = u.device || 'desktop'; devs[k] = devs[k] || [0, 0]; devs[k][0]++; if (u.installed) devs[k][1]++; });
-  const answers = (q) => {
-    const rows = users.filter(u => u[q] && u[q].a); if (!rows.length && !users.some(u => (u.asked || {})[q])) return null;
-    const count = {}; rows.forEach(u => { count[u[q].a] = (count[u[q].a] || 0) + 1; });
-    const asked = users.filter(u => (u.asked || {})[q]).length;
-    return h('div', { class: 'stack', style: 'margin-top:8px' }, h('b', { class: 'small' }, CHATS[q].title + ' (أجاب ' + rows.length + ' من ' + Math.max(asked, rows.length) + ' ظهر لهم السؤال)'),
-      h('div', { class: 'row', style: 'gap:6px' }, Object.entries(count).sort((a, b) => b[1] - a[1]).map(([a, n]) => h('span', { class: 'chip' }, whyLabel(q, a) + ': ' + n))),
-      rows.filter(u => u[q].t).map(u => h('div', { class: 'xs', dir: 'auto' }, '"' + u[q].t + '" — ' + (u.displayName || u.email || ''))));
-  };
-  return h('div', { class: 'card stack', style: 'margin-top:16px' }, h('h3', { style: 'margin:0' }, 'أين يتوقف الطلاب'),
-    h('div', { class: 'stack', style: 'gap:4px' }, steps.map(([label, n, of]) => h('div', { class: 'spread small' }, h('span', null, label), h('b', null, String(n) + (of && tracked.length ? ' (' + Math.round(n * 100 / tracked.length) + '٪)' : ''))))),
-    Object.keys(devs).length ? h('div', { class: 'xs muted' }, 'الأجهزة: ' + Object.entries(devs).map(([k, v]) => (DEVICE_AR[k] || k) + ' ' + v[0] + (v[1] ? ' (منها ' + v[1] + ' على الشاشة الرئيسية)' : '')).join(' • ')) : null,
-    answers('whyKey'), answers('whyUpload'), answers('whySub'), referrals(users, now),
-    h('p', { class: 'xs muted', style: 'margin:0' }, 'التتبّع بدأ مع الإصدار 2.6: تطبيق كل طالب يكتب على حسابه هو فقط هل فعّل المفتاح، وعدد نتائجه، وآخر فتح، ونوع جهازه، وجوابه عن سؤال التوقف. لا يُقرأ شيء من محاضراته أو نتائجه.'));
+  const box = h('div');
+  const since = h('input', { class: 'input', type: 'date', style: 'max-width:11em' });
+  let from = 0;
+  const pick = (ms) => { from = ms; draw(); };
+  const chips = h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;align-items:center' },
+    h('button', { class: 'chip', type: 'button', onclick: () => { since.value = ''; pick(0); } }, 'كل الوقت'),
+    h('button', { class: 'chip', type: 'button', onclick: () => { since.value = ''; pick(now - DAY_MS); } }, 'آخر 24 ساعة'),
+    h('button', { class: 'chip', type: 'button', onclick: () => { since.value = ''; pick(now - 7 * DAY_MS); } }, 'آخر 7 أيام'),
+    h('span', { class: 'xs muted' }, 'منذ'), since);
+  since.addEventListener('change', () => { if (since.value) { const d = new Date(since.value + 'T00:00:00'); pick(d.getTime()); } });
+  function draw() {
+    box.textContent = '';
+    const cohort = from ? users.filter(u => (u.createdAt || 0) >= from) : users;
+    const n = cohort.length, pct = (k) => n ? ' (' + Math.round(k * 100 / n) + '٪)' : '';
+    let steps;
+    if (!from) {
+      const tracked = users.filter(u => u.lastSeen);
+      const of = (k) => tracked.length ? ' (' + Math.round(k * 100 / tracked.length) + '٪)' : '';
+      steps = [['كل الحسابات', users.length, ''], ['فتحوا التطبيق منذ بدء التتبّع', tracked.length, ''],
+        ['منهم فعّلوا المفتاح', tracked.filter(u => u.keyOn).length, 'of'], ['منهم أنشؤوا نتيجة واحدة على الأقل', tracked.filter(u => (u.outputs || 0) > 0).length, 'of'],
+        ['رفعوا محاضرة (من كل الحسابات)', users.filter(u => u.trialUsed || (u.subscriptionUntil || 0) > 0).length, ''],
+        ['مشتركون الآن', users.filter(u => (u.subscriptionUntil || 0) > now).length, '']].map(([l, k, o]) => [l, String(k) + (o ? of(k) : '')]);
+    } else {
+      steps = [['حسابات جديدة', n], ['رفعوا محاضرة', cohort.filter(u => u.trialUsed || (u.subscriptionUntil || 0) > 0).length],
+        ['فعّلوا المفتاح', cohort.filter(u => u.keyOn).length], ['أنشؤوا نتيجة واحدة على الأقل', cohort.filter(u => (u.outputs || 0) > 0).length],
+        ['جرّبوا ولم يشتركوا', cohort.filter(u => spentOf(u) && !everPaid(u)).length], ['اشتركوا', cohort.filter(u => everPaid(u)).length]]
+        .map(([l, k], i2) => [l, String(k) + (i2 ? pct(k) : '')]);
+    }
+    const srcs = {}; cohort.filter(u => 'src' in u).forEach(u => { srcs[u.src || ''] = (srcs[u.src || ''] || 0) + 1; });
+    const devs = {}; cohort.filter(u => u.lastSeen).forEach(u => { const k = u.device || 'desktop'; devs[k] = devs[k] || [0, 0]; devs[k][0]++; if (u.installed) devs[k][1]++; });
+    const answers = (q) => {
+      const inP = (t) => !from || (t || 0) >= from;
+      const rows = cohort.concat(from ? users.filter(u => (u.createdAt || 0) < from) : []).filter(u => u[q] && u[q].a && inP(u[q].at));
+      const asked = users.filter(u => (u.asked || {})[q] && inP(u.asked[q].at)).length;
+      if (!rows.length && !asked) return null;
+      const count = {}; rows.forEach(u => { count[u[q].a] = (count[u[q].a] || 0) + 1; });
+      const texts = rows.filter(u => u[q].t).sort((a, b) => (b[q].at || 0) - (a[q].at || 0));
+      const line = (u) => h('div', { class: 'xs', dir: 'auto' }, h('span', { class: 'muted' }, relDay(u[q].at, now) + ': '), '"' + u[q].t + '" — ' + (u.displayName || u.email || ''));
+      const more = h('div', { class: 'stack', hidden: true }, texts.slice(8).map(line));
+      return h('div', { class: 'stack', style: 'margin-top:8px' }, h('b', { class: 'small' }, CHATS[q].title + ' (أجاب ' + rows.length + ' من ' + Math.max(asked, rows.length) + ' ظهر لهم السؤال)'),
+        h('div', { class: 'row', style: 'gap:6px' }, Object.entries(count).sort((a, b) => b[1] - a[1]).map(([a, k]) => h('span', { class: 'chip' }, whyLabel(q, a) + ': ' + k))),
+        texts.slice(0, 8).map(line), texts.length > 8 ? more : null,
+        texts.length > 8 ? h('button', { class: 'btn btn-ghost btn-sm', type: 'button', style: 'align-self:flex-start', onclick: (e) => { more.hidden = !more.hidden; e.currentTarget.textContent = more.hidden ? 'اعرض كل المكتوب (' + texts.length + ')' : 'اعرض الأحدث فقط'; } }, 'اعرض كل المكتوب (' + texts.length + ')') : null);
+    };
+    box.append(...[
+      h('div', { class: 'stack', style: 'gap:4px' }, steps.map(([label, v]) => h('div', { class: 'spread small' }, h('span', null, label), h('b', null, v)))),
+      from ? h('p', { class: 'xs muted', style: 'margin:0' }, 'كل نسبة من الحسابات الجديدة في هذه المدة.') : null,
+      Object.keys(srcs).length ? h('div', { class: 'xs' }, 'من أين جاؤوا: ' + Object.entries(srcs).sort((a, b) => b[1] - a[1]).map(([k, v]) => (SRC_AR[k] || k) + ' ' + v).join(' • ')) : null,
+      Object.keys(devs).length ? h('div', { class: 'xs muted' }, 'الأجهزة: ' + Object.entries(devs).map(([k, v]) => (DEVICE_AR[k] || k) + ' ' + v[0] + (v[1] ? ' (منها ' + v[1] + ' على الشاشة الرئيسية)' : '')).join(' • ')) : null,
+      signupDays(users, now, 14),
+      answers('whyKey'), answers('whyUpload'), answers('whySub'), from ? null : referrals(users, now)].filter(Boolean));
+  }
+  draw();
+  return h('div', { class: 'card stack', style: 'margin-top:16px' }, h('h3', { style: 'margin:0' }, 'أين يتوقف الطلاب'), chips, box,
+    h('p', { class: 'xs muted', style: 'margin:0' }, '"كل الوقت" يجمع كل الحسابات منذ أول يوم، فنسبه تتغير ببطء. لمعرفة أثر إعلان أو منشور اختر يوم بدايته. ولمعرفة من جاء من الإعلان نفسه اجعل رابطه:'),
+    h('bdi', { class: 'xs', dir: 'ltr', style: 'align-self:flex-start' }, 'lecturx.com/?src=ad'),
+    h('p', { class: 'xs muted', style: 'margin:0' }, 'ويظهر ذلك في "من أين جاؤوا" للحسابات الجديدة.'));
 }
 
 /* ============================== SCREEN 8: ACCOUNT (+ owner panel) ============================== */
@@ -5057,8 +5106,22 @@ async function redeemPass(code, passIn) {
     }
   }
 }
+// Where a visitor came from (v2.12): ?src=… on an ad or post link (for example lecturx.com/?src=ad), else utm_source,
+// else fbclid (Meta adds it to links opened from its apps). Kept on the device for 30 days; saved once, on the new
+// account, as users.src. It survives the move from Instagram's browser to Chrome, which keeps the address.
+function takeSourceFromLink() {
+  try {
+    const q = new URLSearchParams(location.search);
+    const raw = q.get('src') || q.get('utm_source') || (q.get('fbclid') ? 'meta' : '');
+    const v = String(raw || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32);
+    const old = LS.get('lecture.src');
+    if (v && !(old && old.s && Date.now() - old.at < 30 * DAY_MS)) LS.set('lecture.src', { s: v, at: Date.now() });
+  } catch (e) { /* no URL API */ }
+}
+const linkSource = () => { const o = LS.get('lecture.src'); return o && o.s && Date.now() - o.at < 30 * DAY_MS ? o.s : ''; };
 // A link with ?code=… (shared by the owner) keeps the code until the student is signed in, then offers it on the home screen.
 function takeCodeFromLink() {
+  takeSourceFromLink();
   try {
     const q = new URLSearchParams(location.search); const c = normCode(q.get('code'));
     if (c.length >= 4 && c.length <= 16) LS.set('lecture.pendingCode', c);
