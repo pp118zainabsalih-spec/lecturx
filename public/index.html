@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.14 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.15 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -551,6 +551,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 .lastlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .lastlist li{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
 .lastlist .n{flex:none;width:26px;height:26px;border-radius:50%;background:var(--primary-50);color:var(--primary);display:grid;place-items:center;font-weight:700;font-size:13px}
+.grecaptcha-badge { visibility: hidden !important; }
 </style>
 </head>
 <body>
@@ -558,7 +559,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.14</footer>
+  <footer class="ver" id="ver">ليكچر v2.15</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -567,7 +568,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.14' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.15' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -583,6 +584,11 @@ const FIREBASE_CONFIG = {
 // Owner UID(s). Must match the list inside firestore.rules.
 const ADMIN_UIDS = ['EK9OsFgRoWcZEfQrn2LPlrtz4522'];
 const FB_VER = '12.19.0';
+const FB = { app: null, base: '' }; // the Firebase app, kept for App Check (v2.15)
+// v2.15: one first result for a student without a key, from the project's own free Gemini allowance through Firebase
+// AI Logic (Gemini Developer API, Spark plan, no billing). Off until the owner turns it on (settings/app.sponsor.on).
+// App Check (reCAPTCHA Enterprise, enforced on AI Logic only) is loaded only on this path. Methods that write in one go.
+const SPONSOR = { base: 'https://firebasevertexai.googleapis.com/v1beta', siteKey: '6Ld34lQuAAAAAA_TkpQcjP2u42eSOmXtVLc46tiz', modes: { simplify: 1, reels: 1, review: 1, mnemonics: 1, ladder: 1 } };
 const WHATSAPP_INTL = '9647725172059';
 const AI = {
   base: 'https://generativelanguage.googleapis.com/v1beta',
@@ -871,7 +877,7 @@ function recommend(lec, seg = 0) {
   const nSec = m ? m.sections.length : 0, nDrug = m ? m.drugs.length : 0, nStr = (lec.structures || []).length;
   const why = {
     simplify: nSec ? 'شرح مبسّط لأقسامها: ' + P_SECTIONS(nSec) : 'شرح مبسّط لكل فكرة فيها',
-    lab: nStr ? 'في محاضرتك ' + P_STRUCT(nStr) + ' مرسومة' : 'محاضرتك تعرض ستركچرات: احفظها وارسمها', drugs: 'في محاضرتك ' + P_DRUGS(nDrug), diagram: 'محاضرتك فيها ' + P_SECTIONS(nSec) + ': رتّبها في مخطط واحد',
+    lab: nStr ? 'في محاضرتك ' + P_STRUCT(nStr) + ' مرسومة' : 'محاضرتك تعرض ستركچرات: احفظها وارسمها', drugs: nDrug ? 'في محاضرتك ' + P_DRUGS(nDrug) : 'كل دواء في محاضرتك يحكي قصته', diagram: 'محاضرتك فيها ' + P_SECTIONS(nSec) + ': رتّبها في مخطط واحد',
     reels: 'مرّ على المحاضرة كلها في دقائق', mnemonics: 'لما يصعب حفظه فيها', review: 'الأهم في المحاضرة في صفحة واحدة', matrix: 'فيها عناصر يخلط بينها الطلبة',
     ladder: '10 أسئلة من السهل إلى الصعب', counsel: 'محاضرة تواصل وإرشاد: تدرّب على الحوار مع مريض', patient: 'حالة مريض من أدوية محاضرتك تتطور حسب قرارك',
     calc: 'فيها حسابات: مسائل بأرقام جديدة كل مرة', counter: 'مواقف صرف من أدوية محاضرتك', spot: 'اختبر انتباهك لتفاصيلها', teach: 'اشرحها بكلماتك وصحّح فهمك'
@@ -1048,6 +1054,7 @@ const AIX = {
   },
   async run({ parts, system, json = true, schema = null, timeout = 150000, onProgress = null, temperature = null, bg = false, budget = null, tier = 'strong', meta = null }) {
     needOnline();
+    if (Sponsor.armed && !bg) return this.sponsored({ parts, system, json, schema, timeout, onProgress, temperature, budget, tier, meta });
     const key = S.aiKey;
     if (!key) throw new AppError('حسابك غير مفعّل بعد. أكمل خطوة التفعيل.', 'activate');
     const deadline = Date.now() + (budget != null ? budget : bg ? 600000 : 180000);
@@ -1089,8 +1096,31 @@ const AIX = {
       }
     } finally { stopWait(); }
   },
+  // v2.15: the free first result runs on the project's allowance, lighter model only. A used-up day, a refused
+  // check or a long wait sends the student to activation with an honest line; nothing is retried on his behalf.
+  async sponsored({ parts, system, json, schema, timeout, onProgress, temperature, budget, tier, meta }) {
+    const model = AI.lite; const deadline = Date.now() + (budget != null ? budget : 150000); const cap = Math.max(timeout, 240000);
+    let fails = 0, slow = 0, waiting = false;
+    try {
+      for (;;) {
+        needOnline();
+        const via = await Sponsor.token();
+        const r = await this.attempt(model, null, { parts, system, json, schema, timeout, cap, onProgress, temperature, fg: true, via });
+        if ('value' in r) { if (meta) meta.model = model; if (tier !== 'lite') this.liteAt = Date.now(); return r.value; }
+        if (r.retry) continue;
+        if (r.day != null) { Sponsor.stop(r.day); throw Sponsor.err('day'); }
+        if (r.cool != null) {
+          if (Date.now() + r.cool > deadline) throw Sponsor.err('busy');
+          if (!waiting) { waiting = true; WaitNote.show(); }
+          await sleep(r.cool); continue;
+        }
+        if (r.slow) { slow++; if (slow >= 2) throw Sponsor.err('busy'); continue; }
+        if (r.again) { fails++; if (fails >= 3) throw r.err || new AppError('تعذّر إنشاء النتيجة. أعد المحاولة.'); await sleep(800 * fails); continue; }
+      }
+    } finally { if (waiting) WaitNote.hide(); }
+  },
   // One request to one model. Returns {value} or what to do next; throws only for problems a retry cannot fix.
-  async attempt(model, key, { parts, system, json, schema, timeout, cap, onProgress, temperature, fg }) {
+  async attempt(model, key, { parts, system, json, schema, timeout, cap, onProgress, temperature, fg, via }) {
     const flags = this.flags(model);
     const stream = !flags.noStream;
     const ctrl = new AbortController();
@@ -1106,8 +1136,10 @@ const AIX = {
       if (!flags.noThinking) gc.thinkingConfig = { thinkingLevel: 'low' };
       if (temperature != null) gc.temperature = temperature;
       if (Object.keys(gc).length) body.generationConfig = gc;
-      const url = `${AI.base}/models/${model}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`;
-      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal: ctrl.signal });
+      const verb = stream ? 'streamGenerateContent?alt=sse' : 'generateContent';
+      const url = via ? `${SPONSOR.base}/projects/${FIREBASE_CONFIG.projectId || 'demo'}/models/${model}:${verb}` : `${AI.base}/models/${model}:${verb}`;
+      const headers = via ? { 'Content-Type': 'application/json', 'x-goog-api-key': FIREBASE_CONFIG.apiKey || 'demo', 'X-Firebase-AppCheck': via } : { 'Content-Type': 'application/json', 'x-goog-api-key': key };
+      const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal });
       if (res.ok) {
         const text = stream ? await this.readStream(res, onProgress, () => arm(75000)) : this.extractText(await res.json());
         done();
@@ -1126,6 +1158,8 @@ const AIX = {
         if (q.daily) return { day: q.delay > 60000 ? q.delay : (86400000 - (Date.now() % 86400000)) };
         return { cool: Math.min(Math.max(q.delay || 20000, 3000), 90000) };
       }
+      // The project's own service refused (App Check, the key's limits, AI Logic off): this device waits a few hours.
+      if (via && (res.status === 401 || res.status === 403 || res.status === 404 || (res.status === 400 && /api key|api_key|app ?check/i.test(msg)))) { Sponsor.stop(6 * 3600000); throw Sponsor.err('fail'); }
       if (res.status >= 500) return { cool: 8000 };
       if (res.status === 404 || /not found|is not supported|unknown model/i.test(msg)) return { cool: 3600000 };
       if (/location|region|country/i.test(msg) && (res.status === 400 || res.status === 403)) throw new AppError('هذه الخدمة غير متاحة في منطقتك حاليًا.');
@@ -1151,6 +1185,47 @@ const AIX = {
     if (/location|region|country/i.test(msg)) throw new AppError('هذه الخدمة غير متاحة في منطقتك حاليًا.');
     if (res.status === 400 || res.status === 401 || res.status === 403) return false;
     throw new AppError('تعذّر التحقق الآن. أعد المحاولة بعد قليل.');
+  }
+};
+
+/* ---------- v2.15: the first result without a key ---------- */
+// reCAPTCHA's floating badge is hidden (it would cover the tab bar), so its notice is shown where the free result starts.
+function recaptchaNote() {
+  const a = (href, txt) => h('a', { href, target: '_blank', rel: 'noopener' }, txt);
+  return h('p', { class: 'xs muted', style: 'margin:0' }, 'هذه الخدمة محمية بـ reCAPTCHA، وتنطبق ', a('https://policies.google.com/privacy', 'سياسة الخصوصية'), ' و', a('https://policies.google.com/terms', 'شروط الخدمة'), ' من Google.');
+}
+const Sponsor = {
+  armed: 0, ac: null,
+  on() { const x = S.settings && S.settings.sponsor; return !!(x && x.on); },
+  // A student without a key, on his trial lecture with nothing made from it yet, pressing a method that writes in one go.
+  offer(lec, mode) {
+    if (S.aiKey || !lec || !this.on() || (!FB.app && !LS.get('lecture.sponsorDemo'))) return false;
+    if (!isTrialLecture(lec) || trialSpent() || arr(S.outputs[lec.id]).length || LS.get('lecture.sponsorUsed')) return false;
+    if (Number(LS.get('lecture.sponsorOut') || 0) > Date.now()) return false;
+    if (mode && !SPONSOR.modes[mode]) return false;
+    const n = lec.pageCount || arr(lec.text).length || 1;
+    return arr(lec.ocrPages).length <= n * 0.2; // a mostly pictured lecture needs reading first, which the key does
+  },
+  with(fn) { this.armed++; return Promise.resolve().then(fn).finally(() => { this.armed--; }); },
+  stop(ms) { LS.set('lecture.sponsorOut', Date.now() + ms); },
+  err(kind) {
+    const first = { day: 'انتهت النتائج المجانية لهذا اليوم.', busy: 'النتائج المجانية مشغولة الآن.', fail: 'تعذّر تجهيز النتيجة المجانية على هذا الجهاز.' }[kind];
+    const e = new AppError(first + ' شغّل أستاذك، مرة واحدة فقط، وتكمل مباشرة.', 'activate'); e.sponsor = kind; return e;
+  },
+  async token() {
+    if (!FB.app) { if (LS.get('lecture.sponsorDemo')) return 'demo'; throw this.err('fail'); }
+    if (!this.ac) {
+      // A second app instance of the same web app carries App Check, so sign-in and the database never wait on reCAPTCHA.
+      this.ac = (async () => {
+        const [appM, m] = await withTimeout(Promise.all([import(FB.base + 'firebase-app.js'), import(FB.base + 'firebase-app-check.js')]), 20000);
+        const app = appM.getApps().find(a => a.name === 'lecture-free') || appM.initializeApp(FIREBASE_CONFIG, 'lecture-free');
+        return { m, ac: m.initializeAppCheck(app, { provider: new m.ReCaptchaEnterpriseProvider(SPONSOR.siteKey), isTokenAutoRefreshEnabled: false }) };
+      })();
+      this.ac.catch(() => { this.ac = null; });
+    }
+    try { const { m, ac } = await this.ac; const r = await withTimeout(m.getToken(ac, false), 20000); if (r && r.token) return r.token; }
+    catch (e) { /* reported below */ }
+    this.stop(3600000); throw this.err('fail');
   }
 };
 
@@ -3007,7 +3082,7 @@ function errorState(e, retry) {
   const msg = e instanceof AppError ? e.message : 'حدث خطأ غير متوقع. أعد المحاولة.';
   return h('div', { class: 'state error', role: 'alert' }, h('div', { class: 'ico' }, icon('info', 30)), h('p', null, msg),
     e && e.action === 'activate' ? h('button', { class: 'btn btn-primary', type: 'button', onclick: () => go('activate') }, S.aiKey ? 'أعد التفعيل' : 'شغّل أستاذك الآن') : null,
-    retry && !(e && e.daily) ? h('button', { class: 'btn btn-ghost', type: 'button', onclick: retry }, icon('refresh', 20), 'أعد المحاولة') : null);
+    retry && !(e && (e.daily || e.sponsor === 'day' || e.sponsor === 'fail')) ? h('button', { class: 'btn btn-ghost', type: 'button', onclick: retry }, icon('refresh', 20), 'أعد المحاولة') : null);
 }
 const emptyState = (ic, title, text, action) => h('div', { class: 'state' }, h('div', { class: 'ico' }, icon(ic, 30)), h('h3', null, title), text ? h('p', { class: 'muted' }, text) : null, action || null);
 function skeleton(n = 3) { return h('div', { class: 'stack', 'aria-hidden': 'true' }, Array.from({ length: n }, () => h('div', { class: 'skel' }))); }
@@ -3137,7 +3212,7 @@ async function getOutputs(lectureId, force) {
 async function getAttempts() { return Store.list('attempts', [['ownerUid', '==', S.user.uid]]); }
 async function loadSettings() {
   const cached = LS.get('lecture.settings'); if (cached) S.settings = cached;
-  try { const s = await Store.get('settings', 'app'); if (s) { S.settings = { priceIQD: s.priceIQD || null, plans: s.plans || null }; LS.set('lecture.settings', S.settings); } } catch (e) { /* keep cached settings */ }
+  try { const s = await Store.get('settings', 'app'); if (s) { S.settings = { priceIQD: s.priceIQD || null, plans: s.plans || null, sponsor: s.sponsor || null }; LS.set('lecture.settings', S.settings); } } catch (e) { /* keep cached settings */ }
 }
 
 /* ============================== ROUTER ============================== */
@@ -4203,15 +4278,25 @@ async function screenLecture(id, segArg) {
       h('button', { class: 'btn btn-primary', type: 'button', onclick: retry }, icon('refresh', 20), 'جهّز المحاضرة'));
     v.append(box); return;
   }
-  if (!S.aiKey) {
+  const free = Sponsor.offer(lec); // v2.15: the first result without a key, when the owner has it on
+  if (!S.aiKey && !free) {
+    const made = outs.filter(o => MODES[o.mode]);
     v.append(h('div', { class: 'card stack keycard' },
-      h('div', { class: 'row', style: 'flex-wrap:nowrap' }, h('span', { class: 'mi' }, icon('check', 24)), h('h3', { style: 'margin:0' }, 'محاضرتك جاهزة: ' + P_PAGES(lec.pageCount || (lec.text || []).length))),
-      h('p', { style: 'margin:0' }, 'خطوة أخيرة لتشغيل أستاذك، مرة واحدة فقط ولن نطلبها منك مرة أخرى.'),
+      h('div', { class: 'row', style: 'flex-wrap:nowrap' }, h('span', { class: 'mi' }, icon('check', 24)), h('h3', { style: 'margin:0' }, made.length ? 'نتيجتك الأولى جاهزة' : 'محاضرتك جاهزة: ' + P_PAGES(lec.pageCount || (lec.text || []).length))),
+      h('p', { style: 'margin:0' }, made.length ? 'لتكمل بقية الطرق وتترجم نتائجك إلى العربية، شغّل أستاذك. مرة واحدة فقط ولن نطلبها منك مرة أخرى.' : 'خطوة أخيرة لتشغيل أستاذك، مرة واحدة فقط ولن نطلبها منك مرة أخرى.'),
+      made.map(o => h('a', { class: 'btn btn-soft btn-block', href: '#/' + outPath(lec.id, o.mode, o.seg || 0, o.part) }, icon(MODES[o.mode].icon, 20), 'افتح نتيجتك: ' + outName(o))),
       h('button', { class: 'btn btn-primary btn-big btn-block', type: 'button', onclick() { LS.set('lecture.afterActivate', lec.id); go('activate'); } }, icon('spark', 22), 'شغّل أستاذك الآن')));
     v.append(allMethods(lec, outs, true));
     return;
   }
-  if (isTrialLecture(lec) && subState() !== 'active') v.append(h('div', { class: 'note stack', style: 'margin-top:12px;gap:8px' }, h('span', null, 'محاضرة التجربة: تستطيع استعمال كل طريقة مرة واحدة. ما تنشئه يبقى محفوظًا لك.'),
+  if (free) {
+    const segs0 = lectureSegs(lec);
+    v.append(h('div', { class: 'card stack keycard freecard' },
+      h('div', { class: 'row', style: 'flex-wrap:nowrap' }, h('span', { class: 'mi' }, icon('check', 24)), h('h3', { style: 'margin:0' }, 'محاضرتك جاهزة: ' + P_PAGES(lec.pageCount || (lec.text || []).length))),
+      h('p', { style: 'margin:0' }, segs0 && !segArg ? 'جرّب أستاذك الآن: اختر جزءًا من محاضرتك، ثم اضغط أي طريقة مفتوحة، وتظهر نتيجتك الأولى من دون خطوة التفعيل.' : 'جرّب أستاذك الآن: اضغط أي طريقة مفتوحة تحت، وتظهر نتيجتك الأولى من دون خطوة التفعيل.'),
+      h('p', { class: 'small muted', style: 'margin:0' }, 'الطرق المقفلة تعمل بعد تشغيل أستاذك، مرة واحدة فقط.'), recaptchaNote()));
+  }
+  if (isTrialLecture(lec) && subState() !== 'active' && !free) v.append(h('div', { class: 'note stack', style: 'margin-top:12px;gap:8px' }, h('span', null, 'محاضرة التجربة: تستطيع استعمال كل طريقة مرة واحدة. ما تنشئه يبقى محفوظًا لك.'),
     swappableTrial() === lec ? h('span', null, 'لم تنشئ منها شيئًا بعد، فإن لم تكن المحاضرة التي تريد تجربتها فتستطيع تبديلها. ', h('a', { href: '#/upload' }, 'بدّل محاضرة التجربة')) : null));
   const segs = lectureSegs(lec); const seg = segs && segs[Number(segArg) - 1] ? Number(segArg) : 0;
   if (seg) {
@@ -4233,7 +4318,7 @@ async function screenLecture(id, segArg) {
     if (segs && !seg) { pathBox.append(segOverview(lec, outs, segs)); return; }
     pathBox.append(studyWithMe(lec, outs, seg));
     allBox.append(allMethods(lec, outs, isTrialLecture(lec) && subState() !== 'active', seg));
-    if (firstPick && !outs.length) { const it = pathBox.querySelector('.swm-item:not(.locked)'); if (it) it.classList.add('pulse'); }
+    if ((firstPick || free) && !outs.length) { const it = pathBox.querySelector('.swm-item:not(.locked)'); if (it) it.classList.add('pulse'); }
   };
   draw();
   const reading = !lec.map;
@@ -4254,21 +4339,23 @@ function methodState(lec, outs, key, seg = 0) {
 // The lecture opens on this: three steps, the methods that fit this lecture, and why each one was chosen.
 function studyWithMe(lec, outs, seg = 0) {
   const steps = recommend(lec, seg);
+  const free = !S.aiKey && Sponsor.offer(lec); // without a key only the methods of the free first result are open
   return h('section', { class: 'card swm', 'aria-labelledby': 'swm-h' },
     h('div', { class: 'swm-head' }, h('h2', { id: 'swm-h' }, 'ادرسها معي'), h('p', { class: 'small muted', style: 'margin:0' }, lec.map ? 'اخترنا لك من ' + N_MODES() + ' طريقة ما يناسب هذه المحاضرة.' : 'هذه البداية. نكمل اختيار الطرق حين ننتهي من قراءة محاضرتك.')),
     h('ol', { class: 'swm-steps' }, steps.map((st, i) => h('li', null,
       h('div', { class: 'swm-step' }, h('span', { class: 'num' }, String(i + 1)), h('b', null, st.ar)),
       h('div', { class: 'swm-list' }, st.items.map(it => {
-        const m = MODES[it.mode]; const s = methodState(lec, outs, it.mode, modeSeg(it.mode, seg));
-        return h('button', { class: 'swm-item' + (s.locked ? ' locked' : ''), type: 'button', onclick: () => go(outPath(lec.id, it.mode, modeSeg(it.mode, seg))) },
-          h('span', { class: 'mi' }, icon(m.icon, 22)), h('span', { class: 'meta' }, h('b', null, modeName(it.mode, seg)), h('span', { class: 'small muted' }, it.reason)), s.badge);
+        const m = MODES[it.mode]; const s = methodState(lec, outs, it.mode, modeSeg(it.mode, seg)); const keyOnly = free && !SPONSOR.modes[it.mode];
+        return h('button', { class: 'swm-item' + (s.locked || keyOnly ? ' locked' : ''), type: 'button', onclick: () => go(outPath(lec.id, it.mode, modeSeg(it.mode, seg))) },
+          h('span', { class: 'mi' }, icon(m.icon, 22)), h('span', { class: 'meta' }, h('b', null, modeName(it.mode, seg)), h('span', { class: 'small muted' }, it.reason)), keyOnly ? h('span', { class: 'chip gray badge' }, icon('lock', 14)) : s.badge);
       }))))));
 }
 // All 16 methods: what fits this lecture is active; the rest says where it appears.
 function allMethods(lec, outs, open, seg = 0) {
-  const preview = !S.aiKey;
+  const free = !S.aiKey && Sponsor.offer(lec);
   const list = Object.entries(MODES).filter(([key]) => !seg || !WHOLE_MODES[key] || PART_TO_WHOLE[key]);
   const grid = h('div', { class: 'modes tiles' }, list.map(([key, m]) => {
+    const preview = !S.aiKey && !(free && SPONSOR.modes[key]);
     const blocked = preview ? null : modeBlocked(key, lec.map, lec); const s = methodState(lec, outs, key, modeSeg(key, seg));
     return h('button', { class: 'mode' + (blocked ? ' dim' : '') + (s.locked && !blocked ? ' locked' : ''), type: 'button', 'aria-disabled': blocked || preview ? 'true' : null, onclick() {
       if (preview) { toast('شغّل أستاذك أولًا، مرة واحدة فقط.'); return; }
@@ -4587,7 +4674,8 @@ async function screenOutput(lectureId, mode, partArg, segArg) {
   const S0 = seg ? segs[seg - 1] : null;
   v.textContent = '';
   v.append(h('div', { class: 'small muted', style: 'margin-bottom:8px' }, t('span', lec.title), S0 ? ' • ' + segName(S0) : '', ' • ', meta.desc));
-  if (!S.aiKey) { v.append(errorState(new AppError('شغّل أستاذك أولًا، مرة واحدة فقط.', 'activate'))); LS.set('lecture.afterActivate', lec.id); return; }
+  // Without a key: the free first result (v2.15), or a result already made, still opens; anything else asks for activation.
+  if (!S.aiKey && !Sponsor.offer(lec, mode) && !outs.some(o => o.mode === mode && (o.seg || 0) === seg)) { v.append(errorState(new AppError('شغّل أستاذك أولًا، مرة واحدة فقط.', 'activate'))); LS.set('lecture.afterActivate', lec.id); return; }
   const blocked = modeBlocked(mode, lec.map, lec);
   if (blocked) { v.append(emptyState(meta.icon, 'هذه الطريقة لا تناسب هذه المحاضرة', blocked + '.')); return; }
   Ask.mount(lec, mode);
@@ -4606,7 +4694,11 @@ async function screenOutput(lectureId, mode, partArg, segArg) {
     if (S0) { const own = opts.scopePages && opts.scopePages.length; opts = Object.assign({ seg, segPages: S0.pages }, opts, own ? {} : { scopePages: S0.pages, scopeLabel: segName(S0) }); }
     const title = 'نُعدّ «' + modeName(mode, seg) + '»' + (opts.scopeLabel ? ' — ' + opts.scopeLabel : '') + '…';
     const expected = mode === 'matrix' ? EXPECT.matrix : opts.scopePages && opts.scopePages.length ? 3 : (EXPECT[mode] || 8);
-    const job = Jobs.start(jkey, title, (sink) => createOutput(lec, mode, part, opts, sink));
+    const free = !S.aiKey && Sponsor.offer(lec, mode);
+    if (free) LS.set('lecture.afterActivate', lec.id);
+    const job = Jobs.start(jkey, title, (sink) => free
+      ? Sponsor.with(() => createOutput(lec, mode, part, opts, sink)).then(d => { LS.set('lecture.sponsorUsed', Date.now()); return d; })
+      : createOutput(lec, mode, part, opts, sink));
     job.expected = expected; if (opts.leftover) job.leftover = opts.scopePages;
     return follow(job, () => generate(part, opts));
   };
@@ -4744,6 +4836,9 @@ async function screenOutput(lectureId, mode, partArg, segArg) {
     };
     draw();
     body.append(actions.children.length ? actions : '', tabs, h('div', { class: 'xs muted', style: 'margin:8px 0 12px' }, 'أُنشئت في ' + fmtDate(out.createdAt)), holder);
+    if (!S.aiKey) body.append(h('div', { class: 'card stack keycard', style: 'margin-top:16px' }, h('h3', { style: 'margin:0' }, 'هذه نتيجتك الأولى'),
+      h('p', { style: 'margin:0' }, 'شغّل أستاذك الآن لتكمل بقية الطرق وتترجم نتائجك إلى العربية. مرة واحدة فقط ولن نطلبها منك مرة أخرى.'),
+      h('button', { class: 'btn btn-primary btn-big btn-block', type: 'button', onclick() { LS.set('lecture.afterActivate', lec.id); go('activate'); } }, icon('spark', 22), 'شغّل أستاذك الآن')));
   }
 
   function askBox(n) {
@@ -4875,7 +4970,7 @@ async function screenOutput(lectureId, mode, partArg, segArg) {
   if (meta.kind === 'session') { if (mine.length) show(mine[mine.length - 1]); else teachForm(); return; }
   if (mine.length) return show(mine[mine.length - 1]);
   if (!can()) { body.append(lockedState()); return; }
-  if (meta.kind === 'scoped' && !S0) { scopeForm(); return; } // inside a part, the part itself is the scope
+  if (meta.kind === 'scoped' && !S0 && !(!S.aiKey && Sponsor.offer(lec, mode))) { scopeForm(); return; } // inside a part, the part itself is the scope; the free first result simplifies the whole
   await generate(1, {});
 }
 
@@ -5136,6 +5231,13 @@ function ownerFunnel(users, now) {
         ['جرّبوا ولم يشتركوا', cohort.filter(u => spentOf(u) && !everPaid(u)).length], ['اشتركوا', cohort.filter(u => everPaid(u)).length]]
         .map(([l, k], i2) => [l, String(k) + (i2 ? pct(k) : '')]);
     }
+    // v2.15: a first result before any key, since the owner first turned the free result on.
+    const sp = S.settings && S.settings.sponsor;
+    if (sp && sp.since) {
+      const got = cohort.filter(u => (u.trialSpentAt || 0) >= sp.since && (!u.keyOn || (u.keyAt || 0) > u.trialSpentAt));
+      const on = got.filter(u => u.keyOn).length;
+      steps.push(['أخذوا أول نتيجة بدون مفتاح (منذ ' + fmtDate(sp.since) + ')', String(got.length)], ['منهم شغّلوا أستاذهم بعدها', String(on) + (got.length ? ' (' + Math.round(on * 100 / got.length) + '٪)' : '')]);
+    }
     const srcs = {}; cohort.filter(u => 'src' in u).forEach(u => { srcs[u.src || ''] = (srcs[u.src || ''] || 0) + 1; });
     const devs = {}; cohort.filter(u => u.lastSeen).forEach(u => { const k = u.device || 'desktop'; devs[k] = devs[k] || [0, 0]; devs[k][0]++; if (u.installed) devs[k][1]++; });
     const answers = (q) => {
@@ -5352,13 +5454,69 @@ async function copyText(s) { try { await navigator.clipboard.writeText(s); toast
 async function screenAdmin() {
   if (!S.isAdmin) return go('account');
   const v = frame({ title: 'لوحة المالكة', back: 'account', nav: 'account' });
-  const tabsDef = [['activate', 'تفعيل طالب'], ['codes', 'الأكواد'], ['subs', 'المسجّلون'], ['price', 'الأسعار'], ['compare', 'قارن النموذجين']];
+  const tabsDef = [['activate', 'تفعيل طالب'], ['codes', 'الأكواد'], ['subs', 'المسجّلون'], ['price', 'الأسعار'], ['free', 'النتيجة المجانية'], ['compare', 'قارن النموذجين']];
   let cur = 'activate';
   const tabs = h('div', { class: 'tabs scroll', role: 'group', 'aria-label': 'أقسام اللوحة' });
   const pane = h('div', { style: 'margin-top:16px' });
   v.append(tabs, pane);
   const drawTabs = () => { tabs.textContent = ''; tabsDef.forEach(([k, l]) => tabs.append(h('button', { type: 'button', 'aria-pressed': String(cur === k), onclick() { cur = k; drawTabs(); P[k](); } }, l))); };
   const P = {
+    // v2.15: the owner turns the free first result on or off, and tries it herself exactly as a new student gets it.
+    async free() {
+      pane.textContent = '';
+      const sp = Object.assign({ on: false, since: 0 }, S.settings.sponsor || {});
+      const state = h('div'); const msg = h('div', { role: 'status' });
+      const sw = h('button', { type: 'button', async onclick() {
+        msg.textContent = ''; sw.disabled = true;
+        const now = Date.now(); const val = { on: !sp.on, at: now, since: sp.since || (!sp.on ? now : 0) };
+        try {
+          saved(await Store.set('settings', 'app', { sponsor: val }, { merge: true }));
+          Object.assign(sp, val); S.settings.sponsor = val; LS.set('lecture.settings', S.settings); paint();
+          msg.append(h('div', { class: 'okbox' }, val.on ? 'شغّلتِها. تظهر من الآن لكل طالب لم يشغّل أستاذه بعد.' : 'أطفأتِها. يرجع الطلاب إلى خطوة التفعيل قبل أول نتيجة.'));
+        } catch (e) { msg.append(errorState(e)); }
+        sw.disabled = false;
+      } });
+      const paint = () => {
+        state.textContent = '';
+        state.append(h('div', { class: 'row', style: 'gap:8px' }, h('span', { class: 'chip' + (sp.on ? ' green' : ' gray') }, sp.on ? 'شغّالة للطلاب' : 'مطفأة'), sp.since ? h('span', { class: 'xs muted' }, 'أول تشغيل ' + fmtDate(sp.since)) : null));
+        sw.className = 'btn ' + (sp.on ? 'btn-ghost' : 'btn-primary'); sw.textContent = sp.on ? 'أطفئيها' : 'شغّليها للطلاب';
+      };
+      paint();
+      const names = Object.keys(SPONSOR.modes).map(k => MODES[k].ar).join('، ');
+      pane.append(h('div', { class: 'card stack' }, h('h3', { style: 'margin:0' }, 'أول نتيجة بدون مفتاح'),
+        h('p', { class: 'small', style: 'margin:0' }, 'الطالب الذي لم يشغّل أستاذه بعد يحصل على نتيجة واحدة من محاضرة تجربته، من حصة مشروع ليكچر المجانية عند غوغل وبالنموذج الأخف، في هذه الطرق: ' + names + '. بعدها يشغّل أستاذه كالعادة.'),
+        h('p', { class: 'small muted', style: 'margin:0' }, 'بلا فوترة وبلا كلفة: المشروع على الخطة المجانية. إذا انتهت حصة اليوم يرجع الطالب إلى خطوة التفعيل تلقائيًا، وتتجدد الحصة يوميًا قرابة الساعة 11 صباحًا بتوقيت بغداد.'),
+        state, msg, sw));
+      // The test writes exactly what a new student gets: no fact bank, no map, the lighter model, the project's allowance. Nothing is saved.
+      let ls; try { ls = (await getLectures()).filter(l => l.status === 'ready'); } catch (e) { pane.append(errorState(e, () => P.free())); return; }
+      if (!ls.length) { pane.append(emptyState('file', 'ارفعي محاضرة لتجربيها', 'التجربة تعمل على محاضراتك أنتِ.')); return; }
+      const lsel = h('select', { class: 'input', id: 'frl' }, ls.map(l => h('option', { value: l.id }, (l.subject ? l.subject + ' • ' : '') + (l.title || l.fileName))));
+      const msel = h('select', { class: 'input', id: 'frm' }, Object.keys(SPONSOR.modes).map(m => h('option', { value: m }, MODES[m].ar)));
+      const ssel = h('select', { class: 'input', id: 'frs' });
+      const fillSegs = () => { const l = ls.find(x => x.id === lsel.value); const sg = l ? lectureSegs(l) : null; ssel.textContent = ''; if (!sg) ssel.append(h('option', { value: '0' }, 'المحاضرة كلها')); (sg || []).forEach(x => ssel.append(h('option', { value: String(x.n) }, segName(x)))); };
+      lsel.addEventListener('change', fillSegs); fillSegs();
+      const out = h('div', { class: 'stack', style: 'margin-top:12px' });
+      const go3 = h('button', { class: 'btn btn-primary btn-block', type: 'button', async onclick() {
+        const l = ls.find(x => x.id === lsel.value); const mode = msel.value; const sg = (lectureSegs(l) || []).find(x => String(x.n) === ssel.value);
+        const base = sg ? { seg: sg.n, segPages: sg.pages, scopePages: sg.pages, scopeLabel: segName(sg) } : {};
+        const L0 = Object.assign({}, l, { facts: null, map: null });
+        go3.disabled = true; out.textContent = '';
+        const box = h('section', { class: 'card stack' }, h('h3', { style: 'margin:0' }, 'كما تظهر للطالب'), loadingState('يكتب…')); out.append(box);
+        const meta = {}; const t0 = Date.now();
+        try {
+          const c = await Sponsor.with(async () => { let r = await generateOutput(L0, mode, 0, Object.assign({}, base, { meta })); if (COVER[mode]) r = await completeCoverage(L0, mode, r, base); return r; });
+          const texts = l.text || []; const want = (sg ? sg.pages : texts.map((_, i) => i + 1)).filter(p => normTxt(texts[p - 1] || '').length >= 150);
+          const cited = pagesIn(c); const cov = want.filter(p => cited.has(p)).length;
+          box.lastChild.replaceWith(h('div', { class: 'stack' },
+            h('div', { class: 'row', style: 'gap:6px' }, h('span', { class: 'chip', dir: 'ltr' }, (meta.model || AI.lite).replace('gemini-', '')), h('span', { class: 'chip' }, Math.round((Date.now() - t0) / 1000) + ' ث'), h('span', { class: 'chip' }, 'غطّى ' + cov + ' من ' + want.length + ' صفحة')),
+            renderOutput(mode, c, { lang: 'en', reveal: true, onResult: () => { /* view only */ }, onRecall: () => { /* view only */ } })));
+        } catch (e) { box.lastChild.replaceWith(errorState(e)); LS.set('lecture.sponsorOut', null); }
+        go3.disabled = false;
+      } }, icon('spark', 20), 'جرّبي النتيجة المجانية');
+      pane.append(h('div', { class: 'card stack', style: 'margin-top:12px' }, h('h3', { style: 'margin:0' }, 'جرّبيها قبل تشغيلها'),
+        h('p', { class: 'small', style: 'margin:0' }, 'تكتب الطريقة كما يأخذها طالب جديد بالضبط: من حصة المشروع، بالنموذج الأخف، ومن دون قراءة المحاضرة أولًا. لا يُحفظ شيء، ولا تستعمل مفتاحك. تعمل والميزة مطفأة.'),
+        h('label', { for: 'frl', class: 'small' }, 'المحاضرة'), lsel, h('label', { for: 'frs', class: 'small' }, 'الجزء'), ssel, h('label', { for: 'frm', class: 'small' }, 'الطريقة'), msel, go3), out);
+    },
     // The owner checks the lighter model: one method, on the same pages of one of HER lectures, written by each model.
     // Nothing is saved. Each comparison uses two to four requests of her own key.
     async compare() {
@@ -6268,6 +6426,7 @@ async function initFirebase() {
   const base = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
   const [appM, authM, fsM] = await withTimeout(Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]), 20000);
   const app = appM.initializeApp(FIREBASE_CONFIG);
+  FB.app = app; FB.base = base;
   let db;
   try { db = fsM.initializeFirestore(app, { localCache: fsM.persistentLocalCache({ tabManager: fsM.persistentMultipleTabManager() }) }); }
   catch (e) { db = fsM.getFirestore(app); }
