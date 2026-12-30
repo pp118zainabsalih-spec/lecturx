@@ -221,6 +221,7 @@ dialog::backdrop{background:rgba(20,30,25,.45)}
 .bub{max-width:86%;padding:10px 14px;border-radius:16px;line-height:1.6;font-size:var(--fs-sm)}
 .bub.them{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-start-start-radius:6px}
 .keypic{display:inline-block;align-self:flex-start;direction:ltr;font:700 13px/1 Arial,sans-serif;color:#1A73E8;background:#fff;border:1.5px solid #1A73E8;border-radius:8px;padding:7px 12px;margin:2px 0}
+.content .bi,.bi{display:block!important;margin:4px 0 0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;border-radius:0!important;font-size:.92em;line-height:1.85;color:inherit!important;opacity:.78;text-align:right;font-weight:400;font-style:normal;letter-spacing:0;white-space:normal}
 .keypair{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:2px 0 6px}
 .bubpic svg{display:block;width:100%;height:auto;border-radius:10px}
 ol.substeps{margin:6px 0 0;padding-inline-start:20px;display:grid;gap:10px}
@@ -1796,6 +1797,39 @@ function mergeTr(orig, tr, key) {
   }
   return orig;
 }
+// v2.12 (a subscriber's request): "العربية" shows each English line with its Arabic under it, smaller and quieter, so
+// the student keeps the English wording the exam uses. Methods whose layout cannot hold both (cards of a fixed size,
+// the map, acronyms, conversations, filled-in numbers) still switch fully to Arabic.
+const BI_FULL = new Set(['reels', 'diagram', 'mnemonics', 'patient', 'counsel', 'calc']);
+function biPairs(en, ar, map = new Map()) {
+  if (typeof en === 'string') { if (typeof ar === 'string' && ar.trim() && ar.trim() !== en.trim() && /[A-Za-z]/.test(en)) map.set(en.trim(), ar.trim()); return map; }
+  if (Array.isArray(en)) { if (Array.isArray(ar)) en.forEach((x, i) => biPairs(x, ar[i], map)); return map; }
+  if (en && typeof en === 'object' && ar && typeof ar === 'object') for (const k of Object.keys(en)) biPairs(en[k], ar[k], map);
+  return map;
+}
+// Puts the Arabic under every English text shown in root, now and as the method reveals more (answers, next cards).
+function biWatch(root, map) {
+  const seen = new WeakSet(), long = [...map.keys()].filter(k => k.length >= 16).sort((a, b) => b.length - a.length);
+  const visit = (node) => {
+    if (!node) return;
+    const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), list = [];
+    while (w.nextNode()) list.push(w.currentNode);
+    for (const tn of list) {
+      if (seen.has(tn)) continue; seen.add(tn);
+      const el = tn.parentElement; if (!el || el.closest('.bi, svg, textarea, input, select, script, style')) continue;
+      const str = tn.nodeValue.trim().replace(/^[“"'«(\[]+|[”"'»)\]]+$/g, '').trim(); if (str.length < 2 || !/[A-Za-z]/.test(str)) continue;
+      const ar = map.get(str) || (long.find(k => str.includes(k)) ? map.get(long.find(k => str.includes(k))) : '');
+      if (!ar) continue;
+      const bi = h('span', { class: 'bi', dir: 'rtl', lang: 'ar' }, ar); tn.after(bi);
+      const cs = getComputedStyle(el); // a chip laid out in a row: the Arabic wraps to its own line under the English
+      if (cs.display.includes('flex') && !cs.flexDirection.startsWith('column')) { el.style.flexWrap = 'wrap'; bi.style.flexBasis = '100%'; }
+    }
+  };
+  visit(root);
+  const obs = new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) { if (!n.classList.contains('bi')) visit(n); } else if (n.nodeType === 3) visit(n.parentNode); })));
+  obs.observe(root, { childList: true, subtree: true });
+  return obs;
+}
 // Only the text travels: a flat, numbered list of English strings (each once), translated in batches with a visible percentage,
 // then put back in place. Keys, numbers, answers and structure never leave the device.
 function trCollect(node, key, list) {
@@ -2001,7 +2035,8 @@ async function aiPlanTriage(lectures, weak, nDays, hours) {
 }
 
 /* ============================== RENDERERS ============================== */
-const L = (ctx, en, ar) => ctx.lang === 'ar' ? ar : en;
+// With the Arabic shown under the English (v2.12), a label's Arabic goes under it too.
+const L = (ctx, en, ar) => { if (ctx.biMap && en !== ar) ctx.biMap.set(en, ar); return ctx.lang === 'ar' ? ar : en; };
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 const QTYPE = { mcq: 'اختيار من متعدد', tf: 'صح أو خطأ', justify: 'علّل', enumerate: 'عدّد', compare: 'قارن', define: 'عرّف', calc: 'مسألة حسابية' };
 function itemHead(title, item, ctx, path, level = 'h3') {
@@ -4600,10 +4635,11 @@ async function screenOutput(lectureId, mode, partArg, segArg) {
       }
     }
     if (meta.kind === 'custom') body.append(askBox(parts.length));
-    let lang = 'en';
+    let lang = 'en', biObs = null;
     const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'لغة العرض' });
     const holder = h('div');
     const draw = () => {
+      if (biObs) { biObs.disconnect(); biObs = null; }
       tabs.textContent = '';
       tabs.append(h('button', { type: 'button', 'aria-pressed': String(lang === 'en'), onclick() { lang = 'en'; draw(); } }, 'English'),
         h('button', { type: 'button', 'aria-pressed': String(lang === 'ar'), async onclick() {
@@ -4617,11 +4653,13 @@ async function screenOutput(lectureId, mode, partArg, segArg) {
           lang = 'ar'; draw();
         } }, out.translationJson ? 'العربية' : 'ترجم للعربية'));
       holder.textContent = '';
-      let data = out.content;
+      let data = out.content, biMap = null;
       if (lang === 'ar') { try { data = JSON.parse(out.translationJson); } catch (e) { data = out.content; } }
-      const ctx = { lang, reveal: false, onResult: (r) => recordResult(out, r), onRecall: (m, idx, ok) => markRecall(out, idx, m, ok) };
+      if (lang === 'ar' && !BI_FULL.has(mode) && data !== out.content) { biMap = biPairs(out.content, data); data = out.content; }
+      const ctx = { lang: biMap ? 'en' : lang, biMap, reveal: false, onResult: (r) => recordResult(out, r), onRecall: (m, idx, ok) => markRecall(out, idx, m, ok) };
       if (mode === 'teach' && out.studentText) holder.append(h('div', { class: 'card flat', style: 'margin-bottom:12px' }, h('div', { class: 'small muted' }, 'ما راجعته: ', t('span', out.sectionTitle)), h('b', { class: 'small' }, 'شرحك:'), t('p', out.studentText, 'small')));
       holder.append(renderOutput(mode, data, ctx));
+      if (biMap) biObs = biWatch(holder, biMap);
       if (mode === 'calc') holder.append(h('div', { style: 'margin-top:12px' }, subState() === 'active' ? h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: draw }, icon('refresh', 20), 'أرقام جديدة') : h('p', { class: 'small muted' }, 'أرقام جديدة لكل مسألة مع الاشتراك.')));
     };
     draw();
@@ -4933,14 +4971,15 @@ const SRC_AR = { ad: 'الإعلان', meta: 'رابط من إنستغرام أ�
 function signupDays(users, now, n) {
   const day = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
   const today = day(now), rows = [];
-  for (let k = n - 1; k >= 0; k--) { const d = new Date(today); d.setDate(d.getDate() - k); rows.push([d.getTime(), 0]); }
-  users.forEach(u => { const t = day(u.createdAt || 0); const r = rows.find(x => x[0] === t); if (r) r[1]++; });
-  const max = Math.max(1, ...rows.map(r => r[1]));
-  return h('div', { class: 'stack', style: 'gap:3px;margin-top:8px' }, h('b', { class: 'small' }, 'المسجّلون الجدد في كل يوم'),
-    rows.map(([t, c]) => h('div', { class: 'xs', style: 'display:grid;grid-template-columns:7em 1fr 3em;align-items:center;gap:8px' },
-      h('span', { class: 'muted' }, ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][new Date(t).getDay()] + ' ' + new Date(t).getDate() + '/' + (new Date(t).getMonth() + 1)),
-      h('span', null, h('span', { style: 'display:block;height:8px;border-radius:4px;background:#2f6b4f;width:' + Math.max(c ? 3 : 0, Math.round(c * 100 / max)) + '%' })),
-      h('b', null, String(c)))));
+  for (let k = n - 1; k >= 0; k--) { const d = new Date(today); d.setDate(d.getDate() - k); rows.push({ t: d.getTime(), reg: 0, up: 0, res: 0 }); }
+  users.forEach(u => { const r = rows.find(x => x.t === day(u.createdAt || 0)); if (!r) return; r.reg++; if (u.trialUsed || (u.subscriptionUntil || 0) > 0) r.up++; if ((u.outputs || 0) > 0) r.res++; });
+  const name = (t) => { const d = new Date(t); return ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth() + 1); };
+  const cell = (x, b) => h(b ? 'th' : 'td', { style: 'padding:4px 6px;text-align:' + (b === 'start' ? 'start' : 'center') + ';font-weight:' + (b ? '700' : '400') }, x);
+  return h('div', { class: 'stack', style: 'gap:4px;margin-top:8px' }, h('b', { class: 'small' }, 'كل يوم: من سجّل، ومنهم من رفع محاضرة، ومن أنشأ نتيجة'),
+    h('div', { style: 'overflow-x:auto' }, h('table', { class: 'xs', style: 'width:100%;border-collapse:collapse' },
+      h('thead', null, h('tr', null, cell('اليوم', 'start'), cell('سجّلوا', 1), cell('رفعوا محاضرة', 1), cell('أنشؤوا نتيجة', 1))),
+      h('tbody', null, rows.slice().reverse().map(r => h('tr', { style: 'border-top:1px solid #eee5d3' }, h('td', { style: 'padding:4px 6px' }, name(r.t)), cell(String(r.reg)), cell(String(r.up)), cell(String(r.res))))))),
+    h('p', { class: 'xs muted', style: 'margin:0' }, 'رفع المحاضرة وإنشاء النتيجة محسوبان لمن سجّل في ذلك اليوم، مهما كان يوم رفعه.'));
 }
 function ownerFunnel(users, now) {
   const box = h('div');
