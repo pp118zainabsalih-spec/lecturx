@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.12 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.13 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -233,6 +233,14 @@ ol.substeps li p{margin:0 0 6px;line-height:1.9}
 @keyframes dot{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 @media (prefers-reduced-motion:reduce){.bub.typing i{animation:none}}
 .bubact{align-self:flex-start;margin-top:2px}
+.bubquote{align-self:flex-start;max-width:86%;padding:8px 12px;border-inline-start:3px solid var(--line);color:var(--muted);font-size:var(--fs-xs);line-height:1.6}
+.pastebar{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));z-index:40;margin:0 auto;max-width:560px;padding:10px 12px;background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -6px 18px rgba(0,0,0,.12);display:flex;flex-direction:column;gap:6px}
+.pastebar .btn{width:100%}
+.firstpick{border:2px solid var(--green);background:var(--green-50)}
+.swm-item.pulse{animation:pulse 1.6s ease-in-out 4;box-shadow:0 0 0 0 rgba(47,107,79,.5)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(47,107,79,.55)}70%{box-shadow:0 0 0 10px rgba(47,107,79,0)}100%{box-shadow:0 0 0 0 rgba(47,107,79,0)}}
+.replybox{border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--surface)}
+.replybox textarea{min-height:6.5em}
 .chatchips{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
 .chatreply{align-self:stretch}
 .chatlater{align-self:center;margin-top:4px}
@@ -543,7 +551,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.12</footer>
+  <footer class="ver" id="ver">ليكچر v2.13</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -552,7 +560,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.12' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.13' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -3535,12 +3543,18 @@ function screenActivate(first) {
     try {
       const ok = await AIX.validateKey(code); msg.textContent = '';
       if (!ok) { lastErr = keyLastErr = 'الرمز غير صحيح'; msg.append(h('div', { class: 'err' }, 'الرمز غير صحيح. تأكد أنك نسخته كاملًا من صفحة التفعيل.')); if (++fails >= 2) Chat.maybe('whyKey', 'activate-error', 600); return; }
-      S.aiKey = code; LS.set('lecture.k.' + S.user.uid, code); Track.key(); clearTimeout(stuckTimer);
+      S.aiKey = code; LS.set('lecture.k.' + S.user.uid, code); Track.key(); clearTimeout(stuckTimer); hidePasteBar(); LS.set('lecture.keyPageAt', null);
       try { saved(await Store.set('secrets', S.user.uid, { k: code, updatedAt: Date.now() })); } catch (e) { /* kept on this device */ }
       doneBox.textContent = '';
       const back = LS.get('lecture.afterActivate'); LS.set('lecture.afterActivate', null);
-      doneBox.append(h('div', { class: 'state' }, h('div', { class: 'ico', style: 'background:var(--green-50);color:var(--green)' }, icon('check', 34)), h('h3', null, 'تم تفعيل حسابك'),
-        h('button', { class: 'btn btn-primary', type: 'button', onclick: () => go(back ? 'lecture/' + encodeURIComponent(back) : 'home') }, back ? 'ارجع إلى محاضرتك' : 'ابدأ')), installCard());
+      // Where the first result is (v2.13): the lecture he came from, else his latest lecture, else the upload screen.
+      let mine = S.lectures || []; if (!mine.length) { try { mine = await getLectures(true) || []; } catch (e) { mine = []; } }
+      const latest = [...mine].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0];
+      const target = back || (latest && latest.id) || '';
+      if (target) LS.set('lecture.firstPick', target);
+      doneBox.append(h('div', { class: 'state' }, h('div', { class: 'ico', style: 'background:var(--green-50);color:var(--green)' }, icon('check', 34)), h('h3', null, 'تم تشغيل أستاذك'),
+        h('p', { class: 'muted', style: 'margin:0 0 8px' }, target ? 'الخطوة الجاية: اختر طريقة لمحاضرتك، وتطلعلك أول نتيجة خلال دقيقة.' : 'الخطوة الجاية: ارفع محاضرتك، وبعدها اختر طريقة.'),
+        h('button', { class: 'btn btn-primary btn-big', type: 'button', onclick: () => go(target ? 'lecture/' + encodeURIComponent(target) : 'upload') }, target ? 'اختر أول طريقة لمحاضرتك' : 'ارفع محاضرتك الأولى')), installCard());
       doneBox.scrollIntoView({ behavior: 'smooth' });
     } catch (e) { lastErr = keyLastErr = e && e.message ? e.message : 'خطأ غير معروف'; msg.textContent = ''; msg.append(errorState(e)); }
     finally { activate.disabled = false; }
@@ -3551,17 +3565,27 @@ function screenActivate(first) {
   } }, icon('clip', 22), 'الصق الرمز');
   paste.className = 'btn btn-primary btn-big';
   let waiting = false;
+  // Back from Google's page (v2.13): one big button at the bottom of the screen that pastes and checks the key.
+  const pasteBar = h('div', { class: 'pastebar', role: 'region', 'aria-label': 'الصق المفتاح' },
+    h('b', { class: 'small' }, 'رجعت من صفحة غوغل؟'),
+    h('button', { class: 'btn btn-primary btn-big', type: 'button', onclick: () => paste.click() }, icon('clip', 22), 'اضغط هنا والصق المفتاح'),
+    h('span', { class: 'xs muted' }, 'إذا ظهرت لك كلمة «لصق» أو ', bdi('Paste'), ' فاضغطها.'));
+  const showPasteBar = () => { if (!S.aiKey && inp.isConnected && !pasteBar.isConnected) document.body.append(pasteBar); };
+  const hidePasteBar = () => pasteBar.remove();
+  window.addEventListener('hashchange', hidePasteBar, { once: true });
   const step3 = h('li', null, h('h3', null, 'ارجع إلى هنا والصق الرمز'), h('div', { class: 'stack' }, h('label', { class: 'sr', for: 'actcode' }, 'الرمز'), inp, h('div', { class: 'row' }, paste, activate), msg));
   const onBack = () => {
     if (!inp.isConnected) { document.removeEventListener('visibilitychange', onBack); window.removeEventListener('focus', onBack); return; }
     if (!waiting || document.visibilityState !== 'visible') return;
     waiting = false; step3.classList.add('step-now');
     step3.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    toast('أهلًا بعودتك. الصق الرمز الذي نسخته ثم اضغط «تفعيل».');
+    showPasteBar();
   };
+  // Google's page opened in this same tab reloads Lecture on the way back: the bar shows straight away.
+  if (!S.aiKey && Date.now() - (Number(LS.get('lecture.keyPageAt')) || 0) < 30 * 60000) setTimeout(() => { step3.classList.add('step-now'); showPasteBar(); }, 300);
   document.addEventListener('visibilitychange', onBack); window.addEventListener('focus', onBack);
   const openKeyPage = () => {
-    waiting = true;
+    waiting = true; LS.set('lecture.keyPageAt', Date.now());
     let w = null; try { w = window.open(AI.keyPage, '_blank'); } catch (e) { w = null; }
     if (w) { try { w.opener = null; } catch (e) { /* cross-origin */ } } else location.href = AI.keyPage;
   };
@@ -3659,6 +3683,22 @@ function renewCard() {
     h('p', { class: 'small muted', style: 'margin:0' }, 'وكل صديق يشترك بتوصيتك، شهر مجاني إلك'));
 }
 function dayKey(t) { const d = new Date(t); return d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate(); }
+// The owner answers a written message from her panel (v2.13): the reply is kept on the student's own document and
+// shown once, as a message from the support team, the next time he opens the home screen (seen = on this device).
+function replyChat() {
+  const p = S.profile || {}, r = p.reply;
+  if (!S.user || !r || !r.t || !r.at) return;
+  const seenKey = 'lecture.replySeen.' + S.user.uid;
+  if ((Number(LS.get(seenKey)) || 0) >= r.at || Chat.shown.reply) return;
+  setTimeout(() => {
+    if (Chat.shown.reply || document.querySelector('.chatsheet') || !/^#\/home/.test(location.hash || '#/home')) return;
+    Chat.shown.reply = true; LS.set(seenKey, r.at);
+    const ui = chatShell(); ui.done();
+    ui.say(['هلا' + (firstName() ? ' ' + firstName() : '') + '، وصلتنا رسالتك وهذا ردنا عليها',
+      r.src ? h('div', { class: 'bubquote', dir: 'auto' }, 'كتبت: "' + r.src + '"') : null,
+      h('div', { class: 'bub them', dir: 'auto', style: 'white-space:pre-line' }, r.t)]);
+  }, 900);
+}
 function renewChat() {
   const p = S.profile || {}, until = p.subscriptionUntil || 0, now = Date.now();
   if (!S.user || until <= now) return;
@@ -3754,7 +3794,7 @@ async function screenHome() {
     try {
       const ls = await getLectures(force); await Trial.sync(); list.textContent = ''; galTop.textContent = ''; galEnd.textContent = '';
       top.replaceChildren(statusCard(), renewCard() || '');
-      Chat.maybe('whyUpload', 'home', 1200); renewChat();
+      replyChat(); Chat.maybe('whyUpload', 'home', 1200); renewChat();
       // A student whose trial was used at least an hour before this visit is asked as soon as he comes back,
       // without waiting for him to reach a lock (most return only to look at their trial lecture).
       const tp = S.profile || {};
@@ -4148,12 +4188,18 @@ async function screenLecture(id, segArg) {
         h('a', { class: 'btn btn-ghost btn-sm', href: '#/lecture/' + encodeURIComponent(lec.id) }, 'كل الأجزاء'))));
   }
   const status = h('div'); const pathBox = h('div'); const allBox = h('div');
+  // Just activated (v2.13): say what to press, and point at the first method, until the first result exists.
+  const firstPick = LS.get('lecture.firstPick') === lec.id && S.aiKey;
+  if (firstPick && outs.length) LS.set('lecture.firstPick', null);
+  if (firstPick && !outs.length) v.append(h('div', { class: 'card firstpick row', role: 'status', style: 'margin-top:12px;flex-wrap:nowrap;gap:10px' }, icon('spark', 24),
+    h('span', null, h('b', null, 'أستاذك جاهز. '), segs && !seg ? 'اختر جزءًا من محاضرتك، ثم اضغط أي طريقة وتطلعلك نتيجتك.' : 'اضغط أي طريقة من «ادرسها معي» وتطلعلك أول نتيجة خلال دقيقة.')));
   v.append(status, pathBox, allBox);
   const draw = () => {
     pathBox.textContent = ''; allBox.textContent = '';
     if (segs && !seg) { pathBox.append(segOverview(lec, outs, segs)); return; }
     pathBox.append(studyWithMe(lec, outs, seg));
     allBox.append(allMethods(lec, outs, isTrialLecture(lec) && subState() !== 'active', seg));
+    if (firstPick && !outs.length) { const it = pathBox.querySelector('.swm-item:not(.locked)'); if (it) it.classList.add('pulse'); }
   };
   draw();
   const reading = !lec.map;
@@ -4981,6 +5027,52 @@ function signupDays(users, now, n) {
       h('tbody', null, rows.slice().reverse().map(r => h('tr', { style: 'border-top:1px solid #eee5d3' }, h('td', { style: 'padding:4px 6px' }, name(r.t)), cell(String(r.reg)), cell(String(r.up)), cell(String(r.res))))))),
     h('p', { class: 'xs muted', style: 'margin:0' }, 'رفع المحاضرة وإنشاء النتيجة محسوبان لمن سجّل في ذلك اليوم، مهما كان يوم رفعه.'));
 }
+// Ready replies for what students write most (v2.13). The owner picks one, edits it if she likes, and sends.
+function replyTemplates(u) {
+  const p = Object.assign({}, PLAN_DEFAULTS, S.settings.plans || {});
+  const iraq = !u.country || u.country === 'العراق';
+  const price = iraq ? 'الاشتراك ' + fmtIQD(p.iq1) + ' للشهر، أو ' + fmtIQD(p.iq3) + ' لثلاث أشهر'
+    : 'الاشتراك $' + p.in3 + ' لثلاث أشهر، أو $' + p.in6 + ' لست أشهر';
+  return [
+    ['التفعيل', 'حتى تطلعلك النتائج لازم تشغّل أستاذك، مرة وحدة بس وما نطلبها منك بعدين\nافتح ليكچر واضغط "شغّل أستاذك"، وإذا علقت بأي خطوة اضغط "علقت؟ نساعدك خطوة بخطوة" ونمشي وياك حسب جهازك'],
+    ['التجربة انتهت', 'التجربة المجانية صارت ما تنحسب إلا من أول نتيجة تطلعلك، مو من رفع المحاضرة\nافتح ليكچر وكمّل تجربتك'],
+    ['تبديل المحاضرة', 'صار تكدر تبدّل محاضرة التجربة بمحاضرة ثانية، بشرط ما تكون طلّعت منها نتيجة\nافتح ليكچر واضغط "ارفع محاضرة" ويطلعلك خيار التبديل'],
+    ['الترجمة', 'صار زر "العربية" يطلّع الترجمة تحت كل جملة إنجليزية بخط أصغر، فتقرا الاثنين سوا'],
+    ['مجاني أو لا؟', 'التجربة الأولى مجانية على محاضرة كاملة، وبعدها ' + price],
+    ['شكرًا للملاحظة', 'شكرًا لأنك كتبتلنا، ملاحظتك وصلت وراح نشتغل عليها']];
+}
+function replyEditor(u, q, onDone) {
+  const old = u.reply && u.reply.to === u[q].at ? u.reply.t : '';
+  const ta = h('textarea', { class: 'input', dir: 'auto', placeholder: 'اكتب ردك، أو اختر ردًا جاهزًا' });
+  ta.value = old;
+  const msg = h('div', { class: 'xs', role: 'status' });
+  const box = h('div', { class: 'replybox stack', style: 'gap:8px' });
+  const save = async (mail) => {
+    const t = ta.value.trim(); if (!t) { ta.focus(); return; }
+    msg.textContent = 'جارٍ الحفظ…';
+    const reply = { t: t.slice(0, 1500), at: Date.now(), q, to: u[q].at, src: String(u[q].t || '').slice(0, 300) };
+    try {
+      await Store.set('users', u.id, { reply }, { merge: true }); u.reply = reply;
+      if (mail && u.email) {
+        const name = String(u.displayName || '').trim().split(/\s+/)[0];
+        const body = 'هلا' + (name ? ' ' + name : '') + '،\n\nكتبت لنا في ليكچر: "' + reply.src + '"\n\n' + t + '\n\nافتح ليكچر وكمّل: https://lecturx.com\n\nفريق ليكچر';
+        location.href = 'mailto:' + encodeURIComponent(u.email) + '?subject=' + encodeURIComponent('رد فريق ليكچر على رسالتك') + '&body=' + encodeURIComponent(body);
+      }
+      box.remove(); onDone();
+    } catch (e) { msg.textContent = ''; msg.append(errorState(e)); }
+  };
+  box.append(
+    h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' }, replyTemplates(u).map(([label, text]) => h('button', { class: 'chip', type: 'button', onclick: () => { ta.value = text; ta.focus(); } }, label))),
+    ta,
+    h('p', { class: 'xs muted', style: 'margin:0' }, 'يظهر الرد للطالب داخل التطبيق أول ما يفتحه' + (u.email ? '، و«أرسل» يفتح بريدك وفيه الرد جاهز لبريده.' : '. لا يوجد بريد لهذا الحساب.')),
+    h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+      u.email ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => save(true) }, 'أرسل: في التطبيق وبالبريد') : null,
+      h('button', { class: u.email ? 'btn btn-soft btn-sm' : 'btn btn-primary btn-sm', type: 'button', onclick: () => save(false) }, 'في التطبيق فقط'),
+      h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => box.remove() }, 'إلغاء')),
+    msg);
+  setTimeout(() => ta.focus(), 50);
+  return box;
+}
 function ownerFunnel(users, now) {
   const box = h('div');
   const since = h('input', { class: 'input', type: 'date', style: 'max-width:11em' });
@@ -5019,7 +5111,18 @@ function ownerFunnel(users, now) {
       if (!rows.length && !asked) return null;
       const count = {}; rows.forEach(u => { count[u[q].a] = (count[u[q].a] || 0) + 1; });
       const texts = rows.filter(u => u[q].t).sort((a, b) => (b[q].at || 0) - (a[q].at || 0));
-      const line = (u) => h('div', { class: 'xs', dir: 'auto' }, h('span', { class: 'muted' }, relDay(u[q].at, now) + ': '), '"' + u[q].t + '" — ' + (u.displayName || u.email || ''));
+      const line = (u) => {
+        const el = h('div', { class: 'stack', style: 'gap:4px' });
+        const paint = () => {
+          el.textContent = '';
+          const r = u.reply && u.reply.to === u[q].at ? u.reply : null;
+          el.append(h('div', { class: 'xs', dir: 'auto' }, h('span', { class: 'muted' }, relDay(u[q].at, now) + ': '), '"' + u[q].t + '" — ' + (u.displayName || u.email || '')),
+            h('div', { class: 'row', style: 'gap:8px;align-items:center' },
+              r ? h('span', { class: 'xs', style: 'color:var(--green)' }, '✓ رددتِ ' + relDay(r.at, Date.now())) : null,
+              h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => { el.append(replyEditor(u, q, paint)); } }, r ? 'عدّل الرد' : 'رد')));
+        };
+        paint(); return el;
+      };
       const more = h('div', { class: 'stack', hidden: true }, texts.slice(8).map(line));
       return h('div', { class: 'stack', style: 'margin-top:8px' }, h('b', { class: 'small' }, CHATS[q].title + ' (أجاب ' + rows.length + ' من ' + Math.max(asked, rows.length) + ' ظهر لهم السؤال)'),
         h('div', { class: 'row', style: 'gap:6px' }, Object.entries(count).sort((a, b) => b[1] - a[1]).map(([a, k]) => h('span', { class: 'chip' }, whyLabel(q, a) + ': ' + k))),
