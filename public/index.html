@@ -1,4 +1,4 @@
-<!-- Lecture (ليكچر) — v2.14 — study app for pharmacy students -->
+<!-- Lecture (ليكچر) — v2.16 — study app for pharmacy students -->
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -551,6 +551,48 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 .lastlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .lastlist li{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
 .lastlist .n{flex:none;width:26px;height:26px;border-radius:50%;background:var(--primary-50);color:var(--primary);display:grid;place-items:center;font-weight:700;font-size:13px}
+/* v2.16: the welcome card, the features list and the activation step viewer */
+.intro{padding:var(--s5) var(--s4);gap:14px;text-align:start;margin-top:var(--s4)}
+.intro-top{display:flex;align-items:center;gap:12px}
+.intro-top .wordmark{font-size:40px;margin:0}
+.intro-title{font-family:var(--brand);font-size:25px;line-height:1.4;margin:0;color:var(--ink)}
+.intro-h{font-size:var(--fs-md);margin:6px 0 0}
+.intro-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.intro-steps li{display:flex;gap:12px;align-items:flex-start}
+.intro-steps .n{flex:0 0 auto;width:42px;height:42px;border-radius:50%;background:var(--primary-50);color:var(--primary-700);display:flex;align-items:center;justify-content:center;position:relative}
+.intro-steps .n b{position:absolute;top:-4px;inset-inline-start:-4px;background:var(--primary);color:var(--on-primary);border-radius:50%;width:19px;height:19px;font-size:11px;display:flex;align-items:center;justify-content:center}
+.intro-steps .t{display:flex;flex-direction:column;gap:2px;padding-top:2px}
+.intro-free{align-self:flex-start}
+.feat{margin-top:var(--s6)}
+.feat h2{margin-bottom:var(--s2)}
+.feat h3{font-size:var(--fs);margin:var(--s4) 0 var(--s1);color:var(--primary-700)}
+.feat-item{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.feat-item .mi{flex:0 0 auto;color:var(--primary)}
+.feat-item p{margin:2px 0 0}
+.sv{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);padding:10px 12px;display:flex;flex-direction:column;gap:8px;margin:6px 0 12px}
+.sv-shot{position:relative;width:min(100%,300px);aspect-ratio:1/1;margin:0 auto;border-radius:14px;overflow:hidden;background:#161616}
+.sv-shot img{width:100%;height:100%;display:block}
+.sv-ring{position:absolute;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;border:4px solid #E0A100;box-shadow:0 0 0 3px rgba(0,0,0,.35);animation:svring 1.3s ease-out infinite;pointer-events:none}
+@keyframes svring{0%{transform:scale(.75);opacity:1}100%{transform:scale(1.35);opacity:.3}}
+.sv-tag{position:absolute;transform:translateX(-50%);background:#E0A100;color:#1F2A23;font-weight:700;font-size:13px;line-height:1.2;padding:4px 10px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.35);pointer-events:none}
+.sv-draw{aspect-ratio:4/3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:22px;background:var(--bg);color:var(--ink)}
+.sv-draw .xs{position:absolute;top:8px;inset-inline-end:10px}
+.sv-mock{width:100%;max-width:250px;display:flex;flex-direction:column;gap:12px;position:relative}
+.sv-mock .ln{height:9px;border-radius:5px;background:var(--line-strong)}
+.sv-mock .cb{width:26px;height:26px;border:3px solid var(--primary);border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--primary);flex:0 0 auto}
+.sv-mock .wide{height:40px;border-radius:20px;background:var(--primary);opacity:.85}
+.sv-cap{font-weight:700;text-align:center;margin:0}
+.sv-sub{text-align:center;margin:-4px 0 0}
+.sv-nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sv-dots{display:flex;gap:5px;align-items:center}
+.sv-dots i{width:7px;height:7px;border-radius:4px;background:var(--line-strong)}
+.sv-dots i.on{background:var(--primary);width:18px}
+.sv-final{display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 8px;text-align:center}
+.sv-final .ico{width:54px;height:54px;border-radius:50%;background:var(--green-50);color:var(--green);display:flex;align-items:center;justify-content:center}
+.btn.pointme{animation:pulse 1.6s ease-in-out infinite}
+.pastebox{border:1px solid var(--line);border-radius:var(--r-lg);padding:12px;background:var(--surface);margin-top:14px}
+.pastebox.step-now{border-color:var(--amber);background:var(--amber-50)}
+.actlinks{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:14px}
 </style>
 </head>
 <body>
@@ -558,7 +600,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
   <div id="banners"></div>
   <header class="topbar" id="topbar"></header>
   <main id="view" tabindex="-1"></main>
-  <footer class="ver" id="ver">ليكچر v2.14</footer>
+  <footer class="ver" id="ver">ليكچر v2.16</footer>
 </div>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي" hidden></nav>
 <div id="print-root" aria-hidden="true"></div>
@@ -567,7 +609,7 @@ label.pick input{width:20px;height:20px;accent-color:var(--primary);flex:none}
 <script>
 'use strict';
 /* ============================== CONFIG ============================== */
-const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.14' };
+const APP = { name: 'ليكچر', nameEn: 'LECTURE', version: 'v2.16' };
 // Firebase project "Lecture" (lecture-61f01). This web config is public by design; Firestore rules protect the data.
 // Sign-in runs on the app's own domain (lecturx.com) so Safari and iPad keep the session; any other host
 // (the default web.app address, previews) falls back to the project's firebaseapp.com domain.
@@ -2979,10 +3021,7 @@ function renderBanners() {
   if (embedded) b.append(h('div', { class: 'banner off', role: 'status' }, 'هذه معاينة فقط: التفعيل والذكاء الاصطناعي لا يعملان هنا. افتح ليكچر من رابطه في سفاري أو كروم.'));
   if (Store.kind === 'local') b.append(h('div', { class: 'banner demo' }, 'وضع تجريبي — البيانات محفوظة على هذا الجهاز فقط'));
   if (!online()) b.append(h('div', { class: 'banner off', role: 'status' }, 'أنت غير متصل — تعرض آخر البيانات المحفوظة'));
-  if (isIOS() && !isStandalone() && !LS.get('lecture.iosHintClosed')) {
-    b.append(h('div', { class: 'banner ios' }, icon('info', 20), h('span', { style: 'flex:1' }, 'على آيفون: اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية» ليعمل ليكچر كتطبيق ويحتفظ بملفاتك.'),
-      h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'إخفاء', onclick() { LS.set('lecture.iosHintClosed', true); renderBanners(); } }, '✕')));
-  }
+  // v2.16: no add-to-home banner on every screen; the card after activation offers it at the right moment.
 }
 function setNav(current) {
   const nav = $('#nav'); document.body.classList.toggle('nonav', !current);
@@ -3156,7 +3195,7 @@ async function route() {
   if (!S.profile) return;
   if (!S.profile.track) return screenProfile(true);
   if (r.name === 'admin' && !S.isAdmin) r.name = 'home';
-  const map = { subject: (n) => screenSubject(n === '~' ? 'بلا مادة' : n), exam: screenExam, recall: screenRecall, home: screenHome, upload: screenUpload, lecture: screenLecture, out: screenOutput, plan: screenPlan, weak: screenWeak, account: screenAccount, activate: () => screenActivate(false), profile: () => screenProfile(false), admin: screenAdmin, subscribe: screenSubscribe };
+  const map = { subject: (n) => screenSubject(n === '~' ? 'بلا مادة' : n), exam: screenExam, recall: screenRecall, home: screenHome, upload: screenUpload, lecture: screenLecture, out: screenOutput, plan: screenPlan, weak: screenWeak, account: screenAccount, activate: () => screenActivate(false), profile: () => screenProfile(false), admin: screenAdmin, subscribe: screenSubscribe, about: screenAbout };
   try { await (map[r.name] || screenHome)(...r.args); }
   catch (e) { const v = $('#view'); v.textContent = ''; v.append(errorState(e, route)); }
 }
@@ -3280,6 +3319,7 @@ function keyVideo(opts = {}) {
         title: 'فيديو تشغيل أستاذك على ' + KEY_VIDEO_WORD[kind], allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin' })), other());
       return;
     }
+    if (opts.link) { box.append(h('button', { class: 'linkbtn', type: 'button', onclick: () => draw(true) }, icon('play', 18), ' ', opts.label || 'شاهد الخطوات كفيديو')); return; }
     box.append(h('button', { class: 'kvid-btn', type: 'button', onclick: () => draw(true) },
       h('span', { class: 'ico' }, icon('play', 24)),
       h('span', { class: 'stack', style: 'gap:2px' }, h('b', null, opts.label || 'شاهد الطريقة كاملة بالفيديو'), h('span', { class: 'small' }, 'شاشة حقيقية على ' + KEY_VIDEO_WORD[kind] + '، 45 ثانية'))), other());
@@ -3502,6 +3542,47 @@ function methodsGallery(head = true) {
       h('div', { class: 'galist' }, Object.values(MODES).filter(m => m.group === g).map(m => h('div', { class: 'gal' }, h('span', { class: 'mi' }, icon(m.icon, 22)), h('div', null, h('b', null, m.ar), h('p', { class: 'small muted' }, m.about))))))),
     h('div', { class: 'gal extra' }, h('span', { class: 'mi' }, icon('moon', 22)), h('div', null, h('b', null, 'وأيضًا: ليلة الامتحان'), h('p', { class: 'small muted' }, 'تجمع محاضرات امتحانك كلها: خطة للساعات المتبقية، وأسئلة تربط بين المحاضرات، وآخر عشر دقائق قبل القاعة.'))));
 }
+// v2.16: the first screen says what Lecture is and how it is used, before asking for a Google account. The same card
+// opens later from the account page (#/about). Methods are named exactly as in the app.
+const FEATURES = [
+  ['مرحلة الفهم', [
+    ['simplify', 'يشرح الأفكار المعقدة بتشبيهات من الحياة اليومية، ثم يربطها بالمصطلح العلمي المطلوب في الامتحان'],
+    ['diagram', 'المحاضرة كلها في مخطط واحد متسلسل'],
+    ['drugs', 'كل دواء في المحاضرة شخصية تشرح آلية عملها وتداخلاتها وآثارها الجانبية، ثم لعبة "مَن أنا؟"'],
+    ['lab', 'تحفظ التراكيب الكيميائية وترسمها خطوة بخطوة وتقارن بينها'],
+    ['reels', 'بطاقات قصيرة سريعة التمرير تتخللها أسئلة فورية']]],
+  ['مرحلة الحفظ', [
+    ['matrix', 'جداول تقارن بين الأدوية أو المفاهيم التي يسهل الخلط بينها، مع أسئلة "أين الفخ؟"'],
+    ['mnemonics', 'الربط بقصة، والقواعد، والحروف الأولى، وقصر الذاكرة'],
+    ['review', 'ملخص مركّز للمراجعة السريعة']]],
+  ['مرحلة الاختبار والتطبيق العملي', [
+    ['patient', 'حالات مرضية من أدوية محاضرتك، تتخذ فيها القرار العلاجي وترى ماذا حدث للمريض مع التفسير'],
+    ['ladder', 'أسئلة من صلب المحاضرة، وبعد كل إجابة يظهر لك السطر الذي أُخذ منه السؤال ورقم صفحته']]]
+];
+function introCard(cta, free) {
+  const step = (n, ic, title, sub) => h('li', null, h('span', { class: 'n', 'aria-hidden': 'true' }, icon(ic, 22), h('b', null, String(n))),
+    h('span', { class: 't' }, h('b', null, title), sub ? h('span', { class: 'small muted' }, sub) : null));
+  return h('section', { class: 'card intro stack', 'aria-labelledby': 'intro-t' },
+    h('div', { class: 'intro-top' }, logo(64, 'شعار ليكچر'), h('div', { class: 'wordmark' }, 'ليكچر')),
+    h('h1', { class: 'intro-title', id: 'intro-t' }, 'محاضرتك، تفهمها وتحفظها بطريقة مميزة وسريعة'),
+    h('p', { class: 'muted', style: 'margin:0' }, 'لطلبة كليات ومعاهد الصيدلة. ارفع محاضرتك كما أعطاك إياها أستاذك، وليكچر يحوّلها إلى شرح مبسّط وريلز وأسئلة وصفحة مراجعة، وكل معلومة برقم صفحتها'),
+    h('h2', { class: 'intro-h' }, 'خطوات استخدام التطبيق'),
+    h('ol', { class: 'intro-steps' },
+      step(1, 'upload', 'ارفع محاضرتك'),
+      step(2, 'spark', 'شغّل أستاذك', 'مرة واحدة فقط، خطوة قصيرة مع حساب غوغل، ونريك إياها بالصور'),
+      step(3, 'bulb', 'اختر طريقتك وادرس', N_MODES() + ' طريقة للفهم والحفظ والاختبار')),
+    free ? h('span', { class: 'chip green intro-free' }, icon('check', 14), 'أول محاضرة مجانًا') : null,
+    cta || null);
+}
+function featuresList() {
+  const item = (k, text) => h('div', { class: 'feat-item' }, h('span', { class: 'mi', 'aria-hidden': 'true' }, icon(MODES[k].icon, 22)),
+    h('div', null, h('b', null, MODES[k].ar), h('p', { class: 'small muted' }, text)));
+  return h('section', { class: 'feat', 'aria-labelledby': 'feat-t' }, h('h2', { id: 'feat-t' }, 'أبرز الأدوات والمميزات'),
+    FEATURES.map(([phase, list]) => h('div', null, h('h3', null, phase), list.map(([k, t]) => item(k, t)))),
+    h('div', { class: 'feat-item' }, h('span', { class: 'mi', 'aria-hidden': 'true' }, icon('plus', 22)),
+      h('div', null, h('b', null, 'وغيرها'), h('p', { class: 'small muted' }, ['spot', 'teach', 'calc', 'counter', 'counsel'].map(k => MODES[k].ar).join('، ')))),
+    h('p', { class: 'xs muted', style: 'margin-top:10px' }, 'بعض الطرق تظهر حسب محتوى محاضرتك، مثل مختبر الستركچر في المحاضرات التي فيها تراكيب مرسومة'));
+}
 function screenWelcome() {
   if (inAppBrowser() && !ssGet('lecture.inapp')) return screenInApp();
   const v = frame({ hideTop: true });
@@ -3510,7 +3591,7 @@ function screenWelcome() {
     const box = h('div', { class: 'stack' });
     if (Auth.mode === 'firebase') {
       const b = h('button', { class: 'btn btn-primary btn-big btn-block', type: 'button', async onclick() { err.textContent = ''; b.disabled = true; try { await Auth.signIn(); } catch (e) { err.append(errorState(e)); } finally { b.disabled = false; } } }, icon('upload', 22), 'ارفع محاضرتك وابدأ');
-      box.append(b, h('p', { class: 'xs muted', style: 'margin:0;text-align:center' }, 'الدخول بحساب ', bdi('Google'), '، ثم ترفع ملف محاضرتك.'));
+      box.append(b, h('p', { class: 'xs muted', style: 'margin:0;text-align:center' }, 'الدخول بحساب ', bdi('Google')));
     } else {
       const id = 'nm';
       const name = h('input', { class: 'input', id, autocomplete: 'name', placeholder: 'اسمك' });
@@ -3519,11 +3600,16 @@ function screenWelcome() {
     }
     return box;
   };
-  v.append(h('div', { class: 'hero' }, logo(112, 'شعار ليكچر'), h('div', { class: 'wordmark' }, 'ليكچر'), h('div', { class: 'wordmark-en' }, APP.nameEn),
-    h('p', { class: 'muted' }, 'ارفع محاضرتك، وادرسها معنا بالطريقة التي تناسبها.')));
-  const peek = h('button', { class: 'btn btn-ghost btn-sm peek', type: 'button', onclick() { const g = $('#gal-h'); if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, icon('spark', 18), 'شاهد الطرق الـ' + N_MODES() + ' لدراسة محاضرتك');
-  v.append(signIn(), err, peek, methodsGallery(),
-    h('div', { class: 'note', style: 'display:flex;gap:8px;align-items:flex-start;margin-top:16px' }, icon('info', 20), h('span', null, 'المحتوى يُولَّد بالذكاء الاصطناعي من محاضرتك، ونتحقق من كل معلومة فيها، وتجد رقم الصفحة بجانبها لترجع إليها.')));
+  v.append(introCard(h('div', { class: 'stack', style: 'gap:8px;margin-top:4px' }, signIn(), err), true), featuresList());
+}
+function screenAbout() {
+  const v = frame({ title: 'كيف يعمل ليكچر', back: 'account', nav: 'account' });
+  v.append(introCard(canUpload() ? h('button', { class: 'btn btn-primary btn-block', type: 'button', onclick: () => go('upload') }, icon('upload', 20), 'ارفع محاضرة') : null, false), featuresList());
+}
+function qualityCard() {
+  return (h('div', { class: 'card flat quality', style: 'margin-top:24px' }, h('span', { class: 'mi', 'aria-hidden': 'true' }, icon('shield', 22)),
+    h('div', null, h('b', null, 'دقّة المحتوى تهمّنا'), h('p', { class: 'small muted', style: 'margin:2px 0 6px' }, 'إن لاحظت معلومة غير دقيقة في أي نتيجة، أرسلها لنا مع اسم المحاضرة ورقم الصفحة، ونراجعها بأنفسنا.'),
+      h('a', { class: 'small', href: whatsappLink('ملاحظة على محتوى ليكچر\nالمحاضرة: \nالطريقة: \nرقم الصفحة: \nالملاحظة: '), target: '_blank', rel: 'noopener' }, 'أرسل ملاحظتك عبر واتساب'))));
 }
 function screenProfile(first) {
   const v = frame({ title: first ? 'أهلًا بك' : 'بياناتي', back: first ? null : 'account' });
@@ -3560,10 +3646,7 @@ const keyBtnPair = (en, ar) => h('span', { class: 'keypair' }, keyBtnPic(en), h(
 function screenActivate(first) {
   const backTo = LS.get('lecture.afterActivate');
   const v = frame({ title: S.aiKey ? 'تفعيل حسابك' : 'شغّل أستاذك', back: backTo ? 'lecture/' + encodeURIComponent(backTo) : 'account', nav: 'account' });
-  const ill = h('div'); ill.innerHTML = ACT_ILLUSTRATION; // constant markup
-  const copyIll = h('div'); copyIll.innerHTML = COPY_ILLUSTRATION; // constant markup
-  ill.firstChild.setAttribute('class', 'illus');
-  const inp = h('input', { class: 'input ltr', id: 'actcode', dir: 'ltr', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'الصق الرمز هنا' });
+  const inp = h('input', { class: 'input ltr', id: 'actcode', dir: 'ltr', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'الصق المفتاح هنا' });
   const msg = h('div', { role: 'status' });
   const doneBox = h('div');
   let lastErr = '', fails = 0;
@@ -3595,7 +3678,7 @@ function screenActivate(first) {
   const paste = h('button', { class: 'btn btn-soft', type: 'button', async onclick() {
     try { const s = await navigator.clipboard.readText(); if (s) { inp.value = s.trim(); if (inp.value.replace(/\s+/g, '').length >= 20) activate.click(); return; } } catch (e) { /* clipboard blocked */ }
     inp.focus(); toast('اضغط مطولًا داخل الخانة ثم اختر «لصق».');
-  } }, icon('clip', 22), 'الصق الرمز');
+  } }, icon('clip', 22), 'الصق المفتاح');
   paste.className = 'btn btn-primary btn-big';
   let waiting = false;
   // Back from Google's page (v2.13): one big button at the bottom of the screen that pastes and checks the key.
@@ -3606,7 +3689,7 @@ function screenActivate(first) {
   const showPasteBar = () => { if (!S.aiKey && inp.isConnected && !pasteBar.isConnected) document.body.append(pasteBar); };
   const hidePasteBar = () => pasteBar.remove();
   window.addEventListener('hashchange', hidePasteBar, { once: true });
-  const step3 = h('li', null, h('h3', null, 'ارجع إلى هنا والصق الرمز'), h('div', { class: 'stack' }, h('label', { class: 'sr', for: 'actcode' }, 'الرمز'), inp, h('div', { class: 'row' }, paste, activate), msg));
+  const step3 = h('div', { class: 'pastebox' }, h('h3', { style: 'margin-top:0' }, 'رجعت؟ الصق المفتاح هنا'), h('div', { class: 'stack' }, h('label', { class: 'sr', for: 'actcode' }, 'المفتاح'), inp, h('div', { class: 'row' }, paste, activate), msg));
   const onBack = () => {
     if (!inp.isConnected) { document.removeEventListener('visibilitychange', onBack); window.removeEventListener('focus', onBack); return; }
     if (!waiting || document.visibilityState !== 'visible') return;
@@ -3622,25 +3705,81 @@ function screenActivate(first) {
     let w = null; try { w = window.open(AI.keyPage, '_blank'); } catch (e) { w = null; }
     if (w) { try { w.opener = null; } catch (e) { /* cross-origin */ } } else location.href = AI.keyPage;
   };
+  const openBtn = h('button', { class: 'btn btn-primary btn-big btn-block', type: 'button', onclick() { openBtn.classList.remove('pointme'); openKeyPage(); } }, 'افتح صفحة التفعيل');
+  const viewer = stepViewer(actSlides(), (atEnd) => { openBtn.classList.toggle('pointme', atEnd); if (atEnd) openBtn.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   if (embedded) v.append(h('div', { class: 'err', role: 'alert', style: 'margin-bottom:12px' }, 'أنت تفتح ليكچر داخل معاينة، وهي تمنع الاتصال بخدمة غوغل، فلن ينجح التفعيل هنا. افتحه من رابطه في سفاري أو كروم.'))
   v.append(h('p', { class: 'muted' }, !S.aiKey ? 'خطوة أخيرة لتشغيل أستاذك. مرة واحدة فقط، ولن نطلبها منك مرة أخرى على أي جهاز.' : 'أعد التفعيل إن طُلب منك ذلك أو غيّرت حسابك.'),
-    keyVideo(),
-    h('ol', { class: 'steps-list' },
-      h('li', null, h('h3', null, 'افتح صفحة التفعيل وادخل بحسابك'), h('p', { class: 'small muted' }, 'تُفتح في صفحة جديدة، وتبقى هذه الصفحة بانتظارك.'),
-        h('button', { class: 'btn btn-primary', type: 'button', onclick: openKeyPage }, 'افتح صفحة التفعيل'),
-        h('p', { class: 'small muted', style: 'margin-top:8px' }, 'استعمل حساب ', bdi('Gmail'), ' شخصيًا لصاحبه 18 سنة أو أكثر. حسابات الجامعة والعمل قد تمنع هذه الصفحة.'),
-        h('div', { class: 'note', style: 'margin-top:8px' }, 'إن ظهرت لك صفحة خطأ بعد الدخول، مثل الرقم 404، فارجع إلى هنا واضغط «افتح صفحة التفعيل» مرة ثانية. تفتح هذه المرة صفحة الرمز مباشرة.')),
-      h('li', null, h('h3', null, 'في المرة الأولى فقط: وافق على الشروط'), h('p', { class: 'small muted' }, 'تظهر نافذة شروط غوغل. ضع علامة الموافقة ثم اضغط زر المتابعة. لن تظهر لك مرة أخرى.')),
-      h('li', null, h('h3', null, 'أنشئ الرمز وانسخه'),
-        h('ol', { class: 'substeps' },
-          h('li', null, h('p', null, 'ابحث عن مستطيل مكتوب فيه، حسب لغة صفحتك:'), keyBtnPair('Create API key', 'إنشاء مفتاح API'), h('p', null, 'واضغطه.'), ill),
-          h('li', null, h('p', null, 'إن ظهرت نافذة تطلب اسمًا أو مشروعًا فلا تغيّر شيئًا، واضغط الزر الذي في أسفلها:'), keyBtnPair('Create key', 'إنشاء مفتاح')),
-          h('li', null, h('p', null, 'ستظهر لك أشياء عدة. ابحث عن كلمة:'), keyBtnPair('API key', 'مفتاح API'), h('p', null, 'وبجانبها زر النسخ: مربّعان فوق بعضهما. اضغطه فيُنسخ الرمز.'), copyIll)),
-        h('p', { class: 'small muted', style: 'margin-top:8px' }, 'وإن وجدت رمزًا جاهزًا في القائمة فانسخه بزر النسخ الذي بجانبه.'),
-        h('div', { class: 'note row', style: 'flex-wrap:nowrap;align-items:flex-start' }, icon('back', 20), h('span', null, returnHint()))),
-      step3),
+    h('h3', null, 'شاهد الخطوات، ثم طبّقها للتفعيل'),
+    viewer,
+    openBtn,
+    h('p', { class: 'xs muted', style: 'text-align:center;margin:6px 0 0' }, 'استعمل حساب ', bdi('Gmail'), ' شخصيًا، لا حساب الجامعة أو العمل'),
+    step3,
     doneBox,
-    h('button', { class: 'btn btn-ghost btn-block', type: 'button', onclick: () => Chat.open('whyKey', 'button') }, icon('chat', 20), 'علقت؟ نساعدك خطوة بخطوة'));
+    h('div', { class: 'actlinks' }, keyVideo({ link: true }), h('button', { class: 'btn btn-ghost btn-block', type: 'button', onclick: () => Chat.open('whyKey', 'button') }, icon('chat', 20), 'علقت؟ نساعدك خطوة بخطوة')));
+}
+
+// v2.16: the activation steps as real screenshots, one at a time, each with a ring on what to press. Taken from the
+// owner's own screen recording (private lines blurred); the ring and its label are drawn here, so the words stay
+// editable. Slides with no screenshot yet are drawn plainly and say so. Android's way back comes from ANDROID_BACK.
+const ACT_IMG = 'img/act/';
+const ANDROID_BACK = null; // filled when real Android screenshots arrive
+function actSlides() {
+  const d = deviceCtx();
+  const slides = [
+    { draw: 'tos', cap: 'أول مرة فقط: إذا ظهر لك مربع الموافقة على الشروط، علّم عليه واضغط الزر تحته' },
+    { img: 'create-api-key', x: 81.7, y: 15.7, cap: ['اضغط ', bdi('Create API key')], sub: 'أو "إنشاء مفتاح API" إذا كانت صفحتك بالعربي' },
+    { img: 'create-key', x: 79.1, y: 58.1, cap: ['لا تغيّر شيئًا، واضغط ', bdi('Create key')], sub: 'أو "إنشاء مفتاح"' },
+    { img: 'copy', x: 88.5, y: 52.9, cap: 'اضغط زر النسخ بجانب المفتاح', sub: 'شكله مربعان فوق بعضهما' }];
+  if (d === 'iphone') slides.push(
+    { img: 'ios-tabs', x: 30.5, y: 89.1, cap: 'ارجع إلى ليكچر: اضغط زر التبويبات أسفل الشاشة' },
+    { img: 'ios-pick', x: 26, y: 55.8, cap: 'ثم اختر صفحة ليكچر' });
+  else if (d === 'android' && ANDROID_BACK) slides.push(...ANDROID_BACK);
+  else slides.push({ draw: 'back', cap: {
+    'iphone-app': 'ارجع إلى ليكچر: اضغط "تم" أعلى الصفحة', 'ipad': 'ارجع إلى ليكچر: اضغط تبويبه أعلى الشاشة', 'ipad-app': 'ارجع إلى ليكچر: اضغط "تم" أعلى الصفحة',
+    'android': 'ارجع إلى ليكچر: اضغط زر الرجوع في هاتفك، أو زر التبويبات في كروم ثم اختر صفحة ليكچر', 'android-app': 'ارجع إلى ليكچر: اضغط علامة ✕ أعلى الصفحة'
+  }[d] || 'ارجع إلى تبويب ليكچر في متصفحك' });
+  slides.push({ draw: 'paste', cap: 'اضغط "اضغط هنا والصق المفتاح"، وانتهيت' }, { final: true, cap: 'هذه كل الخطوات. اضغط الآن وطبّقها كما رأيتها' });
+  return slides;
+}
+function stepViewer(slides, onFinal) {
+  let i = 0; const last = slides.length - 1;
+  const stage = h('div', { class: 'stack', style: 'gap:10px', 'aria-live': 'polite' });
+  const dots = h('div', { class: 'sv-dots', 'aria-hidden': 'true' }, slides.map(() => h('i')));
+  const count = h('span', { class: 'sr' });
+  const prev = h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => show(i - 1) }, 'السابق');
+  const next = h('button', { class: 'btn btn-primary btn-sm', type: 'button', onclick: () => show(i + 1) }, 'التالي');
+  const skip = h('button', { class: 'linkbtn small', type: 'button', onclick: () => show(last) }, 'تخطَّ، أعرف الطريقة');
+  const ring = (x, y, tag, below) => [h('span', { class: 'sv-ring', style: 'left:' + x + '%;top:' + y + '%' }),
+    h('span', { class: 'sv-tag', style: 'left:' + Math.min(80, Math.max(20, x)) + '%;top:calc(' + y + '% ' + (y > 30 && !below ? '- 64px' : '+ 38px') + ')' }, tag || 'اضغط هنا')];
+  const drawn = (kind) => {
+    const box = h('div', { class: 'sv-shot sv-draw' });
+    if (kind === 'tos') {
+      box.append(h('span', { class: 'xs muted' }, 'رسم توضيحي'), h('div', { class: 'sv-mock' },
+        h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:10px;align-items:center;position:relative' }, h('span', { class: 'cb' }, icon('check', 18)), h('span', { class: 'stack', style: 'gap:6px;flex:1' }, h('span', { class: 'ln' }), h('span', { class: 'ln', style: 'width:70%' }))),
+        h('span', { class: 'wide' })), ...ring(86, 43, 'علّم هنا'));
+    } else if (kind === 'paste') {
+      box.append(h('div', { class: 'stack', style: 'gap:8px;width:100%;max-width:270px;text-align:center' }, h('b', { class: 'small' }, 'رجعت من صفحة غوغل؟'),
+        h('span', { class: 'btn btn-primary', 'aria-hidden': 'true' }, icon('clip', 20), 'اضغط هنا والصق المفتاح')), ...ring(50, 57, null, true));
+    } else box.append(h('span', { class: 'sv-final' }, h('span', { class: 'ico' }, icon('back', 28))));
+    return box;
+  };
+  const show = (k) => {
+    i = Math.max(0, Math.min(last, k)); const sl = slides[i];
+    stage.textContent = '';
+    if (sl.final) stage.append(h('div', { class: 'sv-final' }, h('span', { class: 'ico' }, icon('check', 30)), h('p', { class: 'sv-cap' }, sl.cap), h('span', { class: 'small muted' }, 'الزر تحت هذه الصور')));
+    else {
+      stage.append(sl.img ? h('div', { class: 'sv-shot' }, h('img', { src: ACT_IMG + sl.img + '.webp', alt: '', width: 600, height: 600, decoding: 'async' }), ...ring(sl.x, sl.y, sl.tag)) : drawn(sl.draw),
+        h('p', { class: 'sv-cap' }, sl.cap), sl.sub ? h('p', { class: 'sv-sub small muted' }, sl.sub) : '');
+      const nx = slides[i + 1]; if (nx && nx.img) { const im = new Image(); im.src = ACT_IMG + nx.img + '.webp'; }
+    }
+    [...dots.children].forEach((d, j) => d.classList.toggle('on', j === i));
+    count.textContent = 'الخطوة ' + (i + 1) + ' من ' + slides.length;
+    prev.style.visibility = i ? 'visible' : 'hidden'; next.hidden = i === last; skip.hidden = i === last;
+    if (onFinal) onFinal(i === last);
+  };
+  const box = h('div', { class: 'sv', role: 'region', 'aria-label': 'خطوات التفعيل بالصور' }, stage, count,
+    h('div', { class: 'sv-nav' }, prev, dots, next), h('div', { style: 'text-align:center' }, skip));
+  show(0); box.restart = () => show(0); return box;
 }
 
 // Chrome on Android offers a one-tap install; keep its prompt for the card below.
@@ -3820,9 +3959,6 @@ async function screenHome() {
   dueRecalls().then(rs => { if (rs.length) recallSlot.append(h('div', { class: 'features', style: 'margin-top:12px' }, feature('recall', 'spark', 'مراجعات اليوم: ' + rs.length, 'ما حفظته يعود إليك في موعده حتى لا تنساه'))); }).catch(() => { /* reviews show next time */ });
   v.append(h('h2', null, 'محاضراتك'));
   const list = h('div', { class: 'stack lect-list' }); v.append(list, galEnd);
-  v.append(h('div', { class: 'card flat quality', style: 'margin-top:24px' }, h('span', { class: 'mi', 'aria-hidden': 'true' }, icon('shield', 22)),
-    h('div', null, h('b', null, 'دقّة المحتوى تهمّنا'), h('p', { class: 'small muted', style: 'margin:2px 0 6px' }, 'إن لاحظت معلومة غير دقيقة في أي نتيجة، أرسلها لنا مع اسم المحاضرة ورقم الصفحة، ونراجعها بأنفسنا.'),
-      h('a', { class: 'small', href: whatsappLink('ملاحظة على محتوى ليكچر\nالمحاضرة: \nالطريقة: \nرقم الصفحة: \nالملاحظة: '), target: '_blank', rel: 'noopener' }, 'أرسل ملاحظتك عبر واتساب'))));
   const load = async (force) => {
     list.textContent = ''; list.append(skeleton(3));
     try {
@@ -5338,13 +5474,11 @@ function screenAccount() {
   v.append(h('h2', null, 'التفعيل'), h('div', { class: 'card spread' }, h('span', { class: 'row' }, S.aiKey ? h('span', { class: 'chip green' }, icon('check', 14), 'حسابك مفعّل') : h('span', { class: 'chip red' }, 'غير مفعّل')),
     h('button', { class: 'btn btn-ghost btn-sm', type: 'button', onclick: () => go('activate') }, S.aiKey ? 'أعد التفعيل' : 'فعّل الآن')));
   if (S.isAdmin) v.append(h('button', { class: 'btn btn-soft btn-block', type: 'button', style: 'margin-top:16px', onclick: () => go('admin') }, icon('shield', 20), 'لوحة المالكة'));
-  const tip = (when, what) => h('div', { class: 'tip' }, h('b', null, when), h('span', null, what));
-  v.append(h('h2', null, 'كيف تستفيد من ليكچر'), h('div', { class: 'card stack small' },
-    tip('قبل المحاضرة أو بعدها مباشرة', '«ريلز المحاضرة» ثم «التبسيط» لتفهم الصورة كاملة.'),
-    tip('حين تذاكر المحاضرة', '«التبسيط كمخطط» و«الدواء يحكي قصته» و«من المحاضرة إلى صرف الدواء».'),
-    tip('حين يصعب عليك الحفظ', '«احفظ ولا تنسَ» و«مصفوفة المتشابهات»، ثم «مراجعات اليوم» في موعدها.'),
-    tip('قبل الامتحان بأيام', '«جدول مذاكرة الامتحان» و«المحاضرة في صفحة واحدة»، ثم «سلّم الأسئلة» و«اصطد الخطأ» و«راجع معي»، وابدأ بما في «نقاط ضعفي».'),
-    h('div', { class: 'note', style: 'margin-top:4px' }, 'المحتوى يُنشأ بالذكاء الاصطناعي وقد يخطئ، لذلك تجد رقم الصفحة بجانب كل معلومة لترجع إلى محاضرتك. وتُعالَج ملفاتك عبر خدمة ', bdi('Google'), ' التي فعّلتها، فلا ترفع ملفات فيها بيانات شخصية أو بيانات مرضى.'),
+  v.append(h('a', { class: 'card feature', href: '#/about', style: 'margin-top:16px' }, h('span', { class: 'mi' }, icon('info', 24)),
+    h('span', { class: 'meta' }, h('b', null, 'كيف يعمل ليكچر'), h('span', { class: 'small muted' }, 'خطوات استخدام التطبيق، وأبرز أدواته'))));
+  v.append(h('div', { style: 'margin-top:16px' }, qualityCard()));
+  v.append(h('div', { class: 'stack', style: 'margin-top:12px' },
+    h('div', { class: 'note' }, 'المحتوى يُنشأ بالذكاء الاصطناعي وقد يخطئ، لذلك تجد رقم الصفحة بجانب كل معلومة لترجع إلى محاضرتك. وتُعالَج ملفاتك عبر خدمة ', bdi('Google'), ' التي فعّلتها، فلا ترفع ملفات فيها بيانات شخصية أو بيانات مرضى.'),
     h('div', { class: 'row muted xs' }, logo(28), h('span', null, 'ليكچر ' + APP.version))));
   v.append(h('button', { class: 'btn btn-ghost btn-block', type: 'button', style: 'margin-top:16px', async onclick() { try { await Auth.signOut(); location.hash = ''; } catch (e) { toast('تعذّر تسجيل الخروج.', true); } } }, icon('out', 20), 'تسجيل الخروج'));
 }
